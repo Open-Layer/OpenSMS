@@ -1,6 +1,6 @@
 # Deployment and Operations
 
-OpenSMS is an Android app without a server component. It will be distributed through Google Play and GitHub Releases, as described in [ADR 0013](adr/0013-distribution-and-signing.md). No release is available yet. [Releases](releases.md) says how to sign a version.
+OpenSMS is an Android app without a server component. It will be distributed through Google Play and GitHub Releases, as described in [ADR 0013](adr/0013-distribution-and-signing.md) and [ADR 0032](adr/0032-signing-key-of-google-play.md). No release is available yet. [Releases](releases.md) says how to sign and publish a version.
 
 Before publishing deployment instructions, document and verify:
 

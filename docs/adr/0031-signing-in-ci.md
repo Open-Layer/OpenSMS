@@ -1,6 +1,6 @@
 # 0031 — Signing the versions in CI
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0032](0032-signing-key-of-google-play.md)
 - Date: 2026-12-24
 - Related issue: [#44 of OpenSMS-legacy](https://github.com/Open-Layer/OpenSMS-legacy/issues/44)
 
@@ -33,4 +33,4 @@ Whoever has the key can make an app that Android accepts as an update of OpenSMS
 
 ## Supersedes / Superseded by
 
-None. It completes [ADR 0013](0013-distribution-and-signing.md).
+Completes [ADR 0013](0013-distribution-and-signing.md). With [ADR 0032](0032-signing-key-of-google-play.md), nobody gives the key to Google, and the APK of CI is only for tests.

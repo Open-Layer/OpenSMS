@@ -1,6 +1,6 @@
 # 0013 — Distribution, signing and release process
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0032](0032-signing-key-of-google-play.md)
 - Date: 2026-12-22
 - Related issue: [#16](https://github.com/Open-Layer/OpenSMS-legacy/issues/16)
 
@@ -32,4 +32,4 @@ OpenSMS needs a channel for general users and an alternative that does not depen
 
 ## Supersedes / Superseded by
 
-None.
+[ADR 0032](0032-signing-key-of-google-play.md) leaves the signature of the app to Google, also for GitHub.
