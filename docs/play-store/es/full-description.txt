@@ -1,0 +1,42 @@
+OpenSMS es una app de SMS de código abierto para Android. Reemplaza la app de mensajes de tu teléfono, y tiene una API opcional para que tus propios sistemas envíen SMS con tu teléfono y tu SIM: una tienda, un servidor o un script.
+
+Tus mensajes
+
+• Recibe, lee y envía SMS, en conversaciones.
+• Busca por texto, por nombre o por número.
+• Responde desde la notificación, sin abrir la app.
+• Con dos SIM, elige cuál envía cada mensaje.
+• Escribe a varias personas. Cada una recibe su propio mensaje, y ves cuántos SMS cuesta.
+• Android guarda tus mensajes, así que siguen ahí si cambias a otra app.
+
+Para recibir, enviar y mostrar tus mensajes, OpenSMS debe ser la app de mensajes predeterminada.
+
+Una API para tus sistemas
+
+Funciona dentro del teléfono, en tu red local, y está desactivada hasta que tú la actives.
+
+• Envía a una o a muchas personas con una sola solicitud, ahora o en otra fecha.
+• Mira qué pasa con cada mensaje, y cancela los que no se han enviado.
+• Tus sistemas reciben avisos firmados cuando un mensaje se envía, se entrega o falla.
+• Crea una clave para cada sistema, y quita la que quieras.
+• Para enviar desde internet, puedes conectar tu propio proyecto de Firebase. Google puede leer esas solicitudes.
+
+Mientras la API está activada, Android muestra una notificación. Desde ahí puedes desactivarla.
+
+Antes de usarla
+
+• La API no cifra lo que envía. Otra persona en la misma red podría leer los mensajes y la clave. Úsala solo en una red de confianza, o con una VPN.
+• Tu operadora cobra cada SMS, y muchos planes no permiten los envíos automáticos. Tú eres responsable de tener el permiso de las personas que reciben tus mensajes.
+• OpenSMS no tiene chats RCS. Tampoco recibe fotos ni mensajes de grupo (MMS): se pierden mientras es la app predeterminada.
+• No dependas de OpenSMS en una emergencia.
+
+Tu privacidad
+
+OpenSMS no tiene cuentas, anuncios ni análisis de uso, y el proyecto no tiene ningún servidor que reciba tus mensajes. Leer tus contactos es opcional, y solo sirve para mostrar nombres en lugar de números. Tus sistemas pueden leer todos los SMS del teléfono solo si tú lo permites.
+
+Necesita Android 10 o posterior. El código es público, con la licencia Apache 2.0.
+
+Guía de usuario: https://opensms.app/es/guide
+Código: https://github.com/Open-Layer/OpenSMS
+
+Grupo EFE, S.A. publica esta app. No tiene relación con otros proyectos del mismo nombre.
