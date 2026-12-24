@@ -8,11 +8,11 @@ Your data leaves the phone only when you send a message, or when you decide to c
 |---|---|
 | Your SMS | To receive, show, search and send them, because OpenSMS is your messaging app. |
 | Your contacts | To show names instead of numbers, and to choose who to write to. It is optional. |
-| The SIM cards and their status | To choose which one sends each message, and to know if it can send. |
-| Notifications | To tell you that a message arrived. It is optional. |
+| The SIM cards: their name, carrier, number and status | To choose which one sends each message, and to know if it can send. |
+| Notifications | To tell you that a message arrived, that the API is on, or that it stopped using a SIM. It is optional. |
 | The network | Only for the API, its webhooks and Firebase, if you turn them on. |
 
-OpenSMS does not use your location, your files, your camera or your microphone.
+OpenSMS does not use your location, your camera or your microphone. The only file that it opens is the one of Firebase, if you choose it.
 
 ## What stays on the phone
 
@@ -22,11 +22,13 @@ OpenSMS does not use your location, your files, your camera or your microphone.
 | What your systems sent through the API: the numbers, the text, the result, and the address of each system | 30 days. You can choose from 1 to 365. |
 | The result of the messages that you write on the phone, without the number or the text | The same. |
 | The security log: changes in the API and its keys, and blocked addresses | The same. |
-| The log of the notices that your systems received, without numbers or texts | 7 days. |
+| The log of the notices that your systems received, without numbers or texts | 7 days, or fewer if you choose a shorter time. |
+| What you set up: the API keys, the webhooks and the Firebase project | Until you delete it. OpenSMS keeps the record of a revoked key for the same time as the activity. |
+| The last SIM card of each slot: its name, carrier, number and status | Until you uninstall OpenSMS. |
 
-What has not finished yet stays until it finishes. If you delete a message, OpenSMS also deletes its number and its text from the data of the API.
+What has not finished yet stays until it finishes. If you delete a message, OpenSMS also deletes its number from the data of the API. A request can have many messages with the same text, so OpenSMS deletes the text when you delete all of them.
 
-OpenSMS keeps this data in its private storage, which Android encrypts. It keeps only a hash of the API keys, and encrypts the secrets of the webhooks with a key that Android protects. The backups of Android do not include any of it. Uninstalling the app deletes it.
+OpenSMS keeps this data in its private storage, which Android encrypts. It does not keep the API keys: only a hash, their last 4 characters, their name, and when they were created and last used. It encrypts the secrets of the webhooks with a key that Android protects. The backups of Android do not include any of it. Uninstalling the app deletes it.
 
 Other apps that you allow to read your SMS can also read the messages of the message store.
 
@@ -34,11 +36,11 @@ Other apps that you allow to read your SMS can also read the messages of the mes
 
 **When you send a message.** Your carrier and the carrier of the other person receive the number and the text. SMS are not end-to-end encrypted.
 
-**If you turn on the API.** It is off by default. The systems that have a key can send messages, and read the ones that were sent through the API. They can read all the SMS of the phone only if you also allow it, with another option.
+**If you turn on the API.** It is off by default. The systems that have a key can send messages, read the ones that were sent through the API, and see the name, the carrier and the status of the SIMs, but not their number. They can read all the SMS of the phone only if you also allow it, with another option.
 
 The API works in your local network and does not encrypt what it sends. Someone else on the same network could read it. Use it only on a network that you trust, or through a VPN.
 
-**If you turn on Firebase.** It is off by default. Your systems can send the requests through the internet, with a Firebase project of your own. Google takes them to the phone, and can read the phone numbers, the texts and the API key. It also receives an identifier of this installation of the app. When you turn it off, the phone stops receiving them.
+**If you turn on Firebase.** It is off by default. Your systems can send the requests through the internet, with a Firebase project of your own. Google takes them to the phone, and can read the phone numbers, the texts and the API key. It also receives an identifier of this installation of the app. When you turn it off, the phone stops receiving them, but that identifier can stay in your project.
 
 **If you add a webhook.** OpenSMS sends to that address the phone number and the status of the messages of the API, and the reference that your system wrote. It never sends the text.
 
