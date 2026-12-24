@@ -53,6 +53,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Bar with the main screens: the messages, the API and the settings.
 - Links to the terms and conditions and to the privacy policy, in the settings.
 - Requests to send from the internet, without a server, through a Firebase project of the user. It is off by default. The guide is in `docs/firebase-guide.md`.
+- Workflow that builds a version and signs it after a maintainer approves it. The guide is in `docs/releases.md`.
 
 ### Changed
 

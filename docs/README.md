@@ -10,6 +10,7 @@ This directory contains project-specific documentation.
 - [Firebase guide](firebase-guide.md)
 - [Architecture decisions](adr/README.md)
 - [Deployment and operations](deployment.md)
+- [Releases and the signing key](releases.md)
 - [Brand](brand/README.md)
 - [Google Play](play-store/README.md)
 - [Agent instructions](../AGENTS.md)
