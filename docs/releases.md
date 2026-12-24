@@ -101,7 +101,7 @@ A maintainer decides when. Google Play goes first, because the APK of GitHub com
    shasum -a 256 opensms-1.0.0.apk > SHA256SUMS
    ```
 
-5. Create the release of GitHub with the tag `v` and the version, that APK and its `SHA256SUMS`. Do not use the APK of CI: the users could not move between the two channels.
+5. Create the release of GitHub with the tag `v` and the version, that APK and its `SHA256SUMS`, and write the date of the version in `CHANGELOG.md`. Do not use the APK of CI: the users could not move between the two channels.
 6. In **Android developer verification > Package names**, check that `app.opensms` is registered with the fingerprints of Google. Some countries already require it for some stores, and Google will extend it from 2027.
 
 These steps come from the documentation of Google, read on 2026-12-24: [app signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en), [versions and bundles](https://support.google.com/googleplay/android-developer/answer/9844279?hl=en) and [developer verification](https://developer.android.com/developer-verification). Nobody has tried yet the steps 3 to 6 with OpenSMS.
