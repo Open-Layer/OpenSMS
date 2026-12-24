@@ -8,8 +8,6 @@ Antes de cambiar, ten en cuenta sus límites:
 - **No hay fotos ni mensajes de grupo.** Son MMS, y se pierden mientras OpenSMS es la app predeterminada. Si los necesitas, sigue con tu app actual.
 - **No sirve para emergencias.** Un mensaje puede llegar tarde o no llegar. Llama al número de emergencias de tu país.
 
-Hay otro proyecto de código abierto con el mismo nombre, que también envía SMS desde otros sistemas. No tiene relación con este. Este es el OpenSMS de Grupo EFE, S.A., y su web es `opensms.app`.
-
 ## Instalarla y usarla como app de mensajes
 
 1. Si usas los chats RCS, desactívalos en tu app actual. En Mensajes de Google, toca tu foto y abre **Ajustes de Mensajes > Chats RCS**. Si no lo haces, otras personas pueden seguir escribiéndote por ahí, y no lo verás.

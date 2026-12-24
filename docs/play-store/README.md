@@ -51,6 +51,5 @@ node docs/play-store/source/render.mjs path/to/the/folder
 
 - Only write about what the submitted version does. If a function changes, change the texts and the declarations too.
 - The screenshots only have invented names, texts and `555-01xx` numbers.
-- Say that the project is not related to the other one with the same name, as [ADR 0001](../adr/0001-product-scope-v1.md) asks.
 - The logo and its colors are in [brand](../brand/README.md).
 - Never add keys, passwords or data of the developer account.

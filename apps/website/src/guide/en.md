@@ -8,8 +8,6 @@ Before you change, keep in mind its limits:
 - **No photos or group messages.** They are MMS, and they are lost while OpenSMS is the default app. If you need them, keep your current app.
 - **Not for emergencies.** A message can arrive late or never. Call the emergency number of your country.
 
-There is another open source project with the same name, which is also an SMS gateway. It is not related to this one. This is the OpenSMS of Grupo EFE, S.A., and its website is `opensms.app`.
-
 ## Install it and make it your messaging app
 
 1. If you use RCS chats, turn them off in your current app. In Google Messages, touch your picture and open **Messages settings > RCS chats**. If you do not, other people can keep writing to you there, and you will not see it.

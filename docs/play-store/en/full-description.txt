@@ -39,4 +39,4 @@ It needs Android 10 or later. The code is public, with the Apache 2.0 license.
 User guide: https://opensms.app/guide
 Code: https://github.com/Open-Layer/OpenSMS
 
-Grupo EFE, S.A. publishes this app. It is not related to other projects with the same name.
+Grupo EFE, S.A. publishes this app.
