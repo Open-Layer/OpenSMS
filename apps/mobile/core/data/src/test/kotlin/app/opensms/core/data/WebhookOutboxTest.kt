@@ -101,6 +101,32 @@ class WebhookOutboxTest {
         }
 
     @Test
+    fun `a webhook created while the events are being prepared does not lose them`() =
+        runTest {
+            val (message) = operation("op")
+            val busy =
+                repositories.outboxAfter {
+                    add("whk")
+                    change(message, MessageStatus.SENT)
+                }
+            busy.collectOnce { "evt_${ids++}" }
+
+            assertEquals(listOf(WebhookEvent.SENT, WebhookEvent.COMPLETED), deliveries().map { it.event })
+        }
+
+    @Test
+    fun `a webhook deleted while the events are being prepared does not stop the others`() =
+        runTest {
+            add("deleted")
+            add("whk", events = setOf(WebhookEvent.SENT))
+            val (message) = operation("op")
+            change(message, MessageStatus.SENT)
+            repositories.outboxAfter { repositories.webhooks.delete("deleted") }.collectOnce { "evt_${ids++}" }
+
+            assertEquals(listOf("whk"), deliveries().map { it.webhookId })
+        }
+
+    @Test
     fun `a request can choose the address of its events`() =
         runTest {
             add("site", url = "https://example.com/", always = true)
