@@ -19,6 +19,7 @@ npm run dev
 |---|---|
 | Texts | `src/i18n/en.ts` and `src/i18n/es.ts`. `npm run check` fails if one of them does not have all the texts. |
 | Privacy policy and terms | `src/legal/`, one file for each language |
+| User guide | `src/guide/`, one file for each language. It uses the names of the buttons of the app, so change them together. |
 | Support | `src/support/`, one file for each language |
 | Screenshots | `src/assets/`, one for each language |
 | Images for the shared links | `public/og-en.png` and `public/og-es.png` |

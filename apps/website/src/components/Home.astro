@@ -3,7 +3,7 @@ import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Code from './Code.astro';
 import { googlePlay } from '../googlePlay';
-import { texts, type Language } from '../i18n';
+import { paths, texts, type Language } from '../i18n';
 
 interface Props {
   language: Language;
@@ -89,6 +89,7 @@ const answer = `{
       <dl class="points">
         {t.app.points.map(({ name, detail }) => <div><dt>{name}</dt><dd>{detail}</dd></div>)}
       </dl>
+      <p><a href={paths.guide[language]}>{t.guide.link}</a></p>
     </div>
     <Image
       class="phone"

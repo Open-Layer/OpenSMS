@@ -67,6 +67,7 @@ const security = "default-src 'none'; img-src 'self'; style-src 'self'; font-src
         <p>{footer.license}</p>
         <nav aria-label={footer.label}>
           {[footer.code, footer.guide, footer.changes].map(({ text, url }) => <a href={url}>{text}</a>)}
+          <a href={paths.guide[language]}>{t.guide.title}</a>
           <a href={paths.support[language]}>{t.support.title}</a>
           {(['terms', 'privacy'] as const)
             .filter((name) => legal[name].approved)

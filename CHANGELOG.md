@@ -26,6 +26,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - History of SMS through the API, with filters and pages. It is off by default, and only the phone can allow it.
 - Status of each message in the activity of the API.
 - Guide of the API, in `docs/api-guide.md`.
+- User guide in English and Spanish, on the website.
 - Website in English and Spanish, with the privacy policy, the terms and conditions, and a page of support. Its code is in `apps/website/`.
 - API to send SMS, read their status and list the SIMs. `Idempotency-Key` prevents duplicates for 24 hours. The contract is in `docs/openapi.yaml`.
 - The API never sends to emergency numbers, and the user has to allow short codes and premium numbers.

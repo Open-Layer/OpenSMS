@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import { googlePlay } from '../googlePlay';
+import { Content as En, getHeadings as headingsEn } from '../guide/en.md';
+import { Content as Es, getHeadings as headingsEs } from '../guide/es.md';
+import { texts, type Language } from '../i18n';
+
+interface Props {
+  language: Language;
+}
+
+const { language } = Astro.props;
+const { guide, hero } = texts[language];
+const Text = { en: En, es: Es }[language];
+const headings = { en: headingsEn, es: headingsEs }[language]();
+---
+
+<Base language={language} page="guide" title={`${guide.title}, OpenSMS`} description={guide.description}>
+  <article class="article wrap">
+    <h1>{guide.title}</h1>
+    {!googlePlay.published && <p class="note">{hero.pending}</p>}
+    <nav class="contents" aria-label={guide.contents}>
+      <ol>
+        {headings.map(({ slug, text }) => <li><a href={`#${slug}`}>{text}</a></li>)}
+      </ol>
+    </nav>
+    <Text />
+  </article>
+</Base>
