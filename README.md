@@ -84,8 +84,6 @@ On Android 10, restart the phone if you update a development build that did not 
 - [Website](apps/website/README.md)
 - [Contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
 
-This project is not related to [daslearning-org/OpenSMS](https://github.com/daslearning-org/OpenSMS), which has the same name.
-
 ## License
 
 [Apache-2.0](LICENSE)
