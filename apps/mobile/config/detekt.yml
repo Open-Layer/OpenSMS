@@ -1,0 +1,16 @@
+# Overrides on top of the default detekt configuration.
+complexity:
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    ignorePrivate: true
+naming:
+  FunctionNaming:
+    excludes: ['**/test*/**']
+    ignoreAnnotated: ['Composable']
+style:
+  MagicNumber:
+    excludes: ['**/test*/**']
+    ignoreAnnotated: ['Preview']
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']
