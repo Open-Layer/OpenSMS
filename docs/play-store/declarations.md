@@ -9,7 +9,7 @@ The texts in boxes are ready to copy. Google does not say how long they can be, 
 ## Before you send it
 
 - [ ] A signed bundle, from the [Release workflow](../releases.md#make-a-signed-version).
-- [ ] Google has the [key of OpenSMS](../releases.md#give-the-key-to-google-play), and not one of its own.
+- [ ] In Play Console, the upload key is [the one of OpenSMS](../releases.md#publish-a-version).
 - [ ] The [two videos](#videos) show the version that you send, and Google can open them without an account.
 - [ ] The app works on a real phone.
 - [ ] Every answer of this document is still true for the version that you send.

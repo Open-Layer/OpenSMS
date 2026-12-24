@@ -1,11 +1,13 @@
 # Releases and the signing key
 
-How to create the key of OpenSMS, keep it, and sign a version with it. The decisions are in [ADR 0013](adr/0013-distribution-and-signing.md) and [ADR 0031](adr/0031-signing-in-ci.md).
+How to create the key of OpenSMS, keep it, sign a version with it and publish it. The decisions are in [ADR 0013](adr/0013-distribution-and-signing.md), [ADR 0031](adr/0031-signing-in-ci.md) and [ADR 0032](adr/0032-signing-key-of-google-play.md).
 
-Android only installs an update if it has the same key as the app that is on the phone:
+There are two signatures:
 
-- **If the key is lost,** nobody can update the app outside Google Play. Each person has to remove it and install it again.
-- **If somebody else gets it,** they can make an app that Android accepts as an update of OpenSMS.
+- **The one of OpenSMS** tells Google that the bundle comes from this project. Google calls it the upload key.
+- **The one of Google** is on the app that the users install, from Google Play or from GitHub. Android only installs an update if it has the same signature as the app that is on the phone.
+
+If the key of OpenSMS is lost or somebody else gets it, [Google can replace it](#if-something-goes-wrong). While the app is not in Google Play, it is also the only one that can update the APK of CI.
 
 Only a maintainer creates and keeps the key. Never put the file or its password in the repository, an issue, a message or a conversation with an AI assistant.
 
@@ -84,21 +86,25 @@ When the two copies are checked and CI has signed a version, delete the folder `
 
 3. Wait for the first job, which runs all the checks. Then open the run in the [Actions tab](https://github.com/Open-Layer/OpenSMS/actions/workflows/release.yml), choose **Review deployments** and approve it. Check first that the commit is the one that you want.
 4. Download `opensms-signed` from the same page. It has the APK, the bundle and `SHA256SUMS`. GitHub deletes them after 30 days, and until then anyone who can read the repository can download them.
+5. Install the APK on a real phone and test it. It does not have the signature of Google, so remove it before you install the app from Google Play or GitHub.
 
-A maintainer decides when to publish. The bundle (`.aab`) is for Google Play. The APK and `SHA256SUMS` are for the release of GitHub, with the tag `v` and the version.
+## Publish a version
 
-## Give the key to Google Play
+A maintainer decides when. Google Play goes first, because the APK of GitHub comes from there.
 
-Google signs what it delivers, and creates its own key for each new app. With that key, a person could not change between Google Play and the APK of GitHub without removing the app.
+1. In Play Console, open **Protected with Play > Play Store protection > Manage Play app signing**. The SHA-256 fingerprint of the upload key has to be the one of OpenSMS. The ones of the app signing key are of Google, and it is normal that they are different.
+2. Upload the bundle (`.aab`), and send it with the texts and the answers of [Google Play](play-store/README.md). The first time, the app is public as soon as Google approves it: nobody can choose the date.
+3. When it is approved, open **Test and release > Latest releases and bundles**, choose the version and open **Downloads**. Download **Signed, universal APK**.
+4. Change its name to `opensms-1.0.0.apk`, with its version, and save its checksum.
 
-Before the first version in the open test or in production:
+   ```bash
+   shasum -a 256 opensms-1.0.0.apk > SHA256SUMS
+   ```
 
-1. In Play Console, open **Protected with Play > Play Store distribution > Go to Play app signing** and choose **Change key**.
-2. Choose to provide a copy of the key from a Java keystore, and follow the steps of Google with `opensms.p12`. Its tool encrypts the key on the computer. Never send the file without that tool.
-3. Check that the SHA-256 fingerprint of the app signing key is the one of OpenSMS.
-4. In **Android developer verification > Package names**, check that `app.opensms` is registered with the same fingerprint. Some countries already require it for some stores, and Google will extend it from 2027.
+5. Create the release of GitHub with the tag `v` and the version, that APK and its `SHA256SUMS`. Do not use the APK of CI: the users could not move between the two channels.
+6. In **Android developer verification > Package names**, check that `app.opensms` is registered with the fingerprints of Google. Some countries already require it for some stores, and Google will extend it from 2027.
 
-These steps come from the documentation of Google, read on 2026-12-24: [app signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en) and [developer verification](https://developer.android.com/developer-verification). Nobody has tried them yet with OpenSMS. Google now offers signatures that resist quantum computers with its own keys, and does not say if they work with the key of the developer. Read what the form says before you change it.
+These steps come from the documentation of Google, read on 2026-12-24: [app signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en), [versions and bundles](https://support.google.com/googleplay/android-developer/answer/9844279?hl=en) and [developer verification](https://developer.android.com/developer-verification). Nobody has tried yet the steps 3 to 6 with OpenSMS.
 
 ## If something goes wrong
 
@@ -107,6 +113,7 @@ These steps come from the documentation of Google, read on 2026-12-24: [app sign
 | CI says that it is not the key of OpenSMS | The secret and the fingerprint are of different keys. Send again the key of the copies. Do not change the fingerprint so that it passes. |
 | CI says that the password was incorrect | Repeat the step 4 of [Configure GitHub](#configure-github). |
 | The computer or a drive is lost | Make another copy from the one that is left. If somebody could also have the password, the key is not safe. |
-| Somebody else could have the key | Delete the two secrets of the environment, do not publish more versions, and decide the change of key in an ADR. Google Play can change it, and `apksigner rotate` does it for the APK. |
+| The key is lost, or somebody else could have it | Delete the two secrets of the environment and ask Google to reset the upload key, in the same page as the step 1 of [Publish a version](#publish-a-version). Then create another key and configure GitHub again. The users do not notice it. |
+| Google rejects or removes the app | [ADR 0032](adr/0032-signing-key-of-google-play.md) says what happens with GitHub and with the users. |
 
 `apps/mobile/scripts/test-sign-release.sh` tests the signature with a key that only exists during the test. It needs `ANDROID_HOME`, and `./gradlew assembleRelease bundleRelease` before it.

@@ -56,7 +56,7 @@ Link related ADRs when applicable.
 | [0010](0010-persistence-and-data-protection.md) | Persistence and data protection | Accepted, partly superseded by 0020, 0022 and 0030 |
 | [0011](0011-default-sms-role-and-mms.md) | Default messaging role and MMS implementation | Accepted, partly superseded by 0030 |
 | [0012](0012-abuse-prevention-and-rate-limiting.md) | Abuse prevention and rate limiting | Accepted, partly superseded by 0019 |
-| [0013](0013-distribution-and-signing.md) | Distribution, signing and release process | Accepted |
+| [0013](0013-distribution-and-signing.md) | Distribution, signing and release process | Accepted, partly superseded by 0032 |
 | [0014](0014-testing-strategy-and-ci.md) | Testing strategy and CI | Accepted, partly superseded by 0030 |
 | [0015](0015-http-server-library.md) | HTTP server library | Accepted |
 | [0016](0016-sms-to-several-people.md) | SMS to several people from the app | Accepted, partly superseded by 0019 |
@@ -74,4 +74,5 @@ Link related ADRs when applicable.
 | [0028](0028-repository-layout-and-website-hosting.md) | Layout of the repository and hosting of the website | Accepted |
 | [0029](0029-new-repository.md) | New repository of the project | Accepted |
 | [0030](0030-smaller-scope-of-v1.md) | Smaller scope of v1 | Accepted |
-| [0031](0031-signing-in-ci.md) | Signing the versions in CI | Accepted |
+| [0031](0031-signing-in-ci.md) | Signing the versions in CI | Accepted, partly superseded by 0032 |
+| [0032](0032-signing-key-of-google-play.md) | Google signs what the users install | Accepted |
