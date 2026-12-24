@@ -9,7 +9,7 @@ You can also [report an error on GitHub](https://github.com/Open-Layer/OpenSMS/i
 - Open OpenSMS and check that it is the default messaging app. If it is not, the app tells you and lets you choose it.
 - Turn on the notifications. Without them, the messages arrive, but OpenSMS cannot tell you.
 - If you used RCS chats in another app, turn them off there. OpenSMS only receives SMS.
-- Photos and group messages are MMS, and OpenSMS cannot receive them yet. They are lost while it is the default app. If you need them, use another messaging app for now.
+- Photos and group messages are MMS, and OpenSMS does not receive them. They are lost while it is the default app. If you need them, use another messaging app.
 
 ## A message was not sent
 

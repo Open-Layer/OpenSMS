@@ -9,7 +9,7 @@ También puedes [informar de un error en GitHub](https://github.com/Open-Layer/O
 - Abre OpenSMS y comprueba que es la app de mensajes predeterminada. Si no lo es, la app te avisa y te deja elegirla.
 - Activa las notificaciones. Sin ellas, los mensajes llegan, pero OpenSMS no puede avisarte.
 - Si usabas los chats RCS en otra app, desactívalos allí. OpenSMS solo recibe SMS.
-- Las fotos y los mensajes de grupo son MMS, y OpenSMS todavía no puede recibirlos. Se pierden mientras es la app predeterminada. Si los necesitas, usa otra app de mensajes por ahora.
+- Las fotos y los mensajes de grupo son MMS, y OpenSMS no los recibe. Se pierden mientras es la app predeterminada. Si los necesitas, usa otra app de mensajes.
 
 ## Un mensaje no se envió
 

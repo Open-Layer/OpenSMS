@@ -1,6 +1,6 @@
 # 0018 — How the API shows the history
 
-- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md)
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md) and [ADR 0030](0030-smaller-scope-of-v1.md)
 - Date: 2026-12-22
 - Related issue: [#37](https://github.com/Open-Layer/OpenSMS-legacy/issues/37)
 
@@ -31,4 +31,4 @@
 
 ## Supersedes / Superseded by
 
-Completes [ADR 0007](0007-rest-api-contract-v1.md). [ADR 0020](0020-operations-and-bulk-sending.md) changes the format and the filters.
+Completes [ADR 0007](0007-rest-api-contract-v1.md). [ADR 0020](0020-operations-and-bulk-sending.md) changes the format and the filters. [ADR 0030](0030-smaller-scope-of-v1.md) says that the MMS will not be added.

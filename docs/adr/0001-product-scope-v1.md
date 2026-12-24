@@ -1,6 +1,6 @@
 # 0001 — Product scope and v1 feature set
 
-- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md) and [ADR 0024](0024-scheduled-sending.md)
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md), [ADR 0024](0024-scheduled-sending.md) and [ADR 0030](0030-smaller-scope-of-v1.md)
 - Date: 2026-12-22
 - Related issue: [#4](https://github.com/Open-Layer/OpenSMS-legacy/issues/4)
 
@@ -38,4 +38,4 @@ Work follows three internal milestones: SMS messaging, then the gateway, then MM
 
 ## Supersedes / Superseded by
 
-[ADR 0020](0020-operations-and-bulk-sending.md) adds the bulk sending, and [ADR 0024](0024-scheduled-sending.md) the scheduled messages.
+[ADR 0020](0020-operations-and-bulk-sending.md) adds the bulk sending, and [ADR 0024](0024-scheduled-sending.md) the scheduled messages. [ADR 0030](0030-smaller-scope-of-v1.md) removes MMS, groups and number blocking.

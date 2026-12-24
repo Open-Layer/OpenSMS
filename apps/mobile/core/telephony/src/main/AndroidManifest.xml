@@ -36,7 +36,7 @@
             android:exported="false" />
 
         <receiver
-            android:name=".PendingMmsReceiver"
+            android:name=".IgnoredMmsReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_WAP_PUSH">
             <intent-filter>

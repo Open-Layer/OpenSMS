@@ -1,6 +1,6 @@
 # 0014 — Testing strategy and CI
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0030](0030-smaller-scope-of-v1.md)
 - Date: 2026-12-22
 - Related issue: [#17](https://github.com/Open-Layer/OpenSMS-legacy/issues/17)
 
@@ -40,4 +40,4 @@ A small set of tests runs on an emulator, on every pull request or nightly depen
 
 ## Supersedes / Superseded by
 
-None.
+[ADR 0030](0030-smaller-scope-of-v1.md) removes MMS from the checklist.
