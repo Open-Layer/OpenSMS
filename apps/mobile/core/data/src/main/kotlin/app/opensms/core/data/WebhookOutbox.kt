@@ -10,7 +10,6 @@ import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 @Dao
@@ -36,6 +35,9 @@ internal interface DeliveryDao {
     )
     suspend fun changesAfter(position: Long): List<Change>
 
+    @Query("SELECT * FROM webhooks ORDER BY rowid")
+    suspend fun webhooks(): List<WebhookRecord>
+
     /** The user asked to try again, so the operation will finish again. */
     @Query("UPDATE operations SET completedAt = NULL WHERE id = :id AND completedAt IS NOT NULL")
     suspend fun reopen(id: String)
@@ -60,16 +62,20 @@ internal interface DeliveryDao {
     /**
      * Turns the new changes into deliveries. If the app stops in the middle, it starts again from the same place.
      *
-     * @param create for each event of an operation.
+     * The webhooks are read here, and not before. If the user creates or deletes one in the meantime, its events would
+     * be lost or would have no webhook.
+     *
+     * @param create for each event of an operation, with all the webhooks.
      */
     @Transaction
-    suspend fun collect(create: (Change, WebhookEvent) -> List<DeliveryRecord>) {
+    suspend fun collect(create: (List<WebhookRecord>, Change, WebhookEvent) -> List<DeliveryRecord>) {
+        val webhooks = webhooks()
         val all = changesAfter(position())
-        insert(all.flatMap { change -> WebhookEvent.of(change.status)?.let { create(change, it) }.orEmpty() })
+        insert(all.flatMap { change -> WebhookEvent.of(change.status)?.let { create(webhooks, change, it) }.orEmpty() })
         all.groupBy { it.operationId }.forEach { (id, changes) ->
             if (changes.any { it.status.waiting }) reopen(id)
             val end = changes.last()
-            if (complete(id, end.createdAt) > 0) insert(create(end, WebhookEvent.COMPLETED))
+            if (complete(id, end.createdAt) > 0) insert(create(webhooks, end, WebhookEvent.COMPLETED))
         }
         save(PositionRecord(lastChange = lastChange()))
     }
@@ -109,7 +115,6 @@ class WebhookOutbox
     @Inject
     internal constructor(
         private val dao: DeliveryDao,
-        private val webhooks: WebhookDao,
     ) {
         /** How each webhook is doing, only with the deliveries that are still in the log. */
         val summaries: Flow<List<WebhookSummary>> get() = dao.summaries()
@@ -124,9 +129,8 @@ class WebhookOutbox
          */
         suspend fun collect(newId: () -> String) = dao.changes().conflate().collect { collectOnce(newId) }
 
-        internal suspend fun collectOnce(newId: () -> String) {
-            val all = webhooks.all().first()
-            dao.collect { change, event ->
+        internal suspend fun collectOnce(newId: () -> String) =
+            dao.collect { all, change, event ->
                 // The one that the request asked for receives the events there, and not also in its own address.
                 val chosen = change.callbackUrl?.let { all.covering(it) }
                 val eventId = newId()
@@ -145,7 +149,6 @@ class WebhookOutbox
                         )
                     }
             }
-        }
 
         /** It emits again after each change. It is `null` while there is nothing to send. */
         fun nextAttempt(webhookId: String): Flow<Long?> = dao.nextAttempt(webhookId).distinctUntilChanged()
