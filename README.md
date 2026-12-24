@@ -12,6 +12,10 @@ Open-source messaging app for Android that also works as an SMS gateway for your
 
 It will not have MMS, so photos and group messages are lost while it is the default messaging app. It will not block numbers or forward the messages that arrive either. See [ADR 0030](docs/adr/0030-smaller-scope-of-v1.md).
 
+## Use the app
+
+The [user guide](https://opensms.app/guide/) explains how to install it, use it for your messages and turn on the API. It is also [in Spanish](https://opensms.app/es/guide/).
+
 ## Use the API
 
 In the app, open Settings and turn on **Use the API**. The phone shows an API key, only once, and the API tab shows its address.

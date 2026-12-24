@@ -637,12 +637,50 @@ section[id] {
 }
 
 .article p,
-.article ul {
+.article ul,
+.article ol {
   margin: 1rem 0 0;
 }
 
-.article ul {
-  padding-left: 1.25rem;
+.article ul,
+.article ol {
+  padding-left: 1.5rem;
+}
+
+.article li + li {
+  margin-top: 0.5rem;
+}
+
+.article blockquote {
+  margin: 1.5rem 0 0;
+  padding: 1rem 1.25rem;
+  border-left: var(--stroke) solid var(--green);
+  background: var(--raised);
+}
+
+.article blockquote p {
+  margin: 0;
+}
+
+.article .contents {
+  margin-top: 2rem;
+  padding-block: 1.25rem;
+  border-block: 1px solid var(--line);
+}
+
+.article .contents ol {
+  margin: 0;
+}
+
+.article .contents li + li {
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 40rem) {
+  .article .contents ol {
+    columns: 2;
+    column-gap: 2.5rem;
+  }
 }
 
 .article table {
@@ -661,6 +699,11 @@ section[id] {
 
 .article td:first-child {
   width: 45%;
+}
+
+/* Three columns. */
+.article td:first-child:nth-last-child(3) {
+  width: 28%;
 }
 
 .muted {

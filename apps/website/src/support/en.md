@@ -1,5 +1,7 @@
 Tell us what you wanted to do, what happened, the model of your phone, and your versions of Android and OpenSMS.
 
+The [user guide](/guide/) explains how to install OpenSMS and use each function.
+
 **Do not send us your messages, phone numbers or API keys**, not even in a screenshot. We do not need them to help you.
 
 You can also [report an error on GitHub](https://github.com/Open-Layer/OpenSMS/issues), where everyone can read it. If it is a security problem, do not publish it: follow [these steps](https://github.com/Open-Layer/OpenSMS/security/policy).

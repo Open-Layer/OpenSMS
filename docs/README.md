@@ -4,6 +4,7 @@ This directory contains project-specific documentation.
 
 ## Contents
 
+- [User guide](https://opensms.app/guide/), with its text in [the website](../apps/website/src/guide/en.md)
 - [API guide](api-guide.md)
 - [API contract](openapi.yaml)
 - [Firebase guide](firebase-guide.md)

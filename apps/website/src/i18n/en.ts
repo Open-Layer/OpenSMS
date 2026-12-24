@@ -80,6 +80,12 @@ export const en = {
     guide: { text: 'API guide', url: `${repository}/blob/main/docs/api-guide.md` },
     changes: { text: 'Changes', url: `${repository}/blob/main/CHANGELOG.md` },
   },
+  guide: {
+    title: 'User guide',
+    description: 'How to install OpenSMS, use it for your messages, and turn on its API safely.',
+    contents: 'On this page',
+    link: 'Read the user guide',
+  },
   support: {
     title: 'Support',
     description: 'How to ask for help with OpenSMS, and what to do about the most common problems.',
