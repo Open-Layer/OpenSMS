@@ -37,7 +37,7 @@ The badges in `src/assets/google-play-*.png` belong to Google, and the license o
 
 ## Change the privacy policy or the terms
 
-A maintainer approved both texts on December 23, 2026. They must say what the app does, so review them when the app starts to use other data, or keeps it for a different time.
+A maintainer approved the terms on December 23, 2026, and the privacy policy on December 24, 2026. They must say what the app does, so review them when the app starts to use other data, or keeps it for a different time.
 
 To change them, edit the two languages in `src/legal/`, ask a maintainer to approve the new text, and change its date in `src/legal/settings.ts`. With `approved: false`, a page exists only in `npm run dev`.
 

@@ -8,11 +8,11 @@ Tus datos salen del teléfono solo cuando envías un mensaje, o cuando decides c
 |---|---|
 | Tus SMS | Para recibirlos, mostrarlos, buscarlos y enviarlos, porque OpenSMS es tu app de mensajes. |
 | Tus contactos | Para mostrar nombres en lugar de números, y elegir a quién escribir. Es opcional. |
-| Las tarjetas SIM y su estado | Para elegir cuál envía cada mensaje, y saber si puede enviar. |
-| Las notificaciones | Para avisarte que llegó un mensaje. Es opcional. |
+| Las tarjetas SIM: su nombre, operadora, número y estado | Para elegir cuál envía cada mensaje, y saber si puede enviar. |
+| Las notificaciones | Para avisarte que llegó un mensaje, que la API está activada o que dejó de usar una SIM. Es opcional. |
 | La red | Solo para la API, sus webhooks y Firebase, si los activas. |
 
-OpenSMS no usa tu ubicación, tus archivos, tu cámara ni tu micrófono.
+OpenSMS no usa tu ubicación, tu cámara ni tu micrófono. El único archivo que abre es el de Firebase, si tú lo eliges.
 
 ## Qué se queda en el teléfono
 
@@ -22,11 +22,13 @@ OpenSMS no usa tu ubicación, tus archivos, tu cámara ni tu micrófono.
 | Lo que tus sistemas enviaron por la API: los números, el texto, el resultado y la dirección de cada sistema | 30 días. Puedes elegir de 1 a 365. |
 | El resultado de los mensajes que escribes en el teléfono, sin el número ni el texto | Lo mismo. |
 | El registro de seguridad: cambios en la API y sus claves, y direcciones bloqueadas | Lo mismo. |
-| El registro de los avisos que recibieron tus sistemas, sin números ni textos | 7 días. |
+| El registro de los avisos que recibieron tus sistemas, sin números ni textos | 7 días, o menos si eliges un plazo más corto. |
+| Lo que configuraste: las claves de API, los webhooks y el proyecto de Firebase | Hasta que lo elimines. OpenSMS conserva el registro de una clave revocada el mismo tiempo que la actividad. |
+| La última tarjeta SIM de cada ranura: su nombre, operadora, número y estado | Hasta que desinstales OpenSMS. |
 
-Lo que todavía no ha terminado se queda hasta que termine. Si eliminas un mensaje, OpenSMS también borra su número y su texto de los datos de la API.
+Lo que todavía no ha terminado se queda hasta que termine. Si eliminas un mensaje, OpenSMS también borra su número de los datos de la API. Una solicitud puede tener muchos mensajes con el mismo texto, así que OpenSMS borra el texto cuando los eliminas todos.
 
-OpenSMS guarda estos datos en su almacenamiento privado, que Android cifra. De las claves de API guarda solo un hash, y cifra los secretos de los webhooks con una clave que Android protege. Las copias de seguridad de Android no incluyen nada de esto. Al desinstalar la app, se borra.
+OpenSMS guarda estos datos en su almacenamiento privado, que Android cifra. No guarda las claves de API: solo un hash, sus últimos 4 caracteres, su nombre, y cuándo se crearon y se usaron por última vez. Cifra los secretos de los webhooks con una clave que Android protege. Las copias de seguridad de Android no incluyen nada de esto. Al desinstalar la app, se borra.
 
 Otras apps a las que permitas leer tus SMS también pueden leer los mensajes del almacén de Android.
 
@@ -34,11 +36,11 @@ Otras apps a las que permitas leer tus SMS también pueden leer los mensajes del
 
 **Cuando envías un mensaje.** Tu operadora y la de la otra persona reciben el número y el texto. Los SMS no tienen cifrado de extremo a extremo.
 
-**Si activas la API.** Está desactivada por defecto. Los sistemas que tienen una clave pueden enviar mensajes, y leer los que se enviaron por la API. Pueden leer todos los SMS del teléfono solo si además lo permites, con otra opción.
+**Si activas la API.** Está desactivada por defecto. Los sistemas que tienen una clave pueden enviar mensajes, leer los que se enviaron por la API, y ver el nombre, la operadora y el estado de las SIM, pero no su número. Pueden leer todos los SMS del teléfono solo si además lo permites, con otra opción.
 
 La API funciona en tu red local y no cifra lo que envía. Otra persona en la misma red podría leerlo. Úsala solo en una red de confianza, o por una VPN.
 
-**Si activas Firebase.** Está desactivado por defecto. Tus sistemas pueden enviar las solicitudes por internet, con un proyecto de Firebase que es tuyo. Google las lleva hasta el teléfono y puede leer los números, los textos y la clave de API. También recibe un identificador de esta instalación de la app. Al desactivarlo, el teléfono deja de recibirlas.
+**Si activas Firebase.** Está desactivado por defecto. Tus sistemas pueden enviar las solicitudes por internet, con un proyecto de Firebase que es tuyo. Google las lleva hasta el teléfono y puede leer los números, los textos y la clave de API. También recibe un identificador de esta instalación de la app. Al desactivarlo, el teléfono deja de recibirlas, pero ese identificador puede quedarse en tu proyecto.
 
 **Si añades un webhook.** OpenSMS envía a esa dirección el número de teléfono y el estado de los mensajes de la API, y la referencia que escribió tu sistema. Nunca envía el texto.
 

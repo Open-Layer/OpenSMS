@@ -6,7 +6,7 @@ export const legal = {
   /** Where people can write. Google Play requires it for the privacy policy. */
   email: 'admin@opensms.app',
   /** While `approved` is `false`, the page only exists in `npm run dev`. `effective` is its first day, such as `2026-12-31`. */
-  privacy: { approved: true, effective: '2026-12-23' },
+  privacy: { approved: true, effective: '2026-12-24' },
   terms: { approved: true, effective: '2026-12-23' },
 };
 
