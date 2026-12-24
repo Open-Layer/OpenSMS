@@ -179,6 +179,11 @@ img {
   margin-top: 2rem;
 }
 
+.needs {
+  margin-top: 1rem;
+  color: var(--muted);
+}
+
 /* Google does not allow changes in its badge, and asks for a quarter of its height of free space around it. */
 .badge img {
   width: auto;

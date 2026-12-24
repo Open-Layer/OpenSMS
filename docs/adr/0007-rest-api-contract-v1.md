@@ -1,8 +1,8 @@
 # 0007 — REST API contract (v1)
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md) and [ADR 0021](0021-sim-selection.md)
 - Date: 2026-12-22
-- Related issue: [#10](https://github.com/Open-Layer/OpenSMS/issues/10)
+- Related issue: [#10](https://github.com/Open-Layer/OpenSMS-legacy/issues/10)
 
 ## Context
 
@@ -57,4 +57,4 @@ There is no bulk or scheduled sending in v1.
 
 ## Supersedes / Superseded by
 
-[ADR 0020](0020-operations-and-bulk-sending.md) changes the contract.
+[ADR 0020](0020-operations-and-bulk-sending.md) changes the contract, and [ADR 0021](0021-sim-selection.md) the default SIM.

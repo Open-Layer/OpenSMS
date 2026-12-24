@@ -339,7 +339,7 @@
     <string name="gateway_docs_saved">The contract was saved</string>
     <string name="gateway_docs_not_saved">The contract could not be saved. Choose another folder</string>
     <string name="gateway_docs_guide">Open the guide</string>
-    <string name="gateway_docs_guide_detail">On the website of the project, in English</string>
+    <string name="gateway_docs_guide_detail">On GitHub, in English</string>
     <string name="gateway_docs_copy">Copy the example</string>
     <string name="gateway_internet">From the internet</string>
     <string name="gateway_firebase">Firebase</string>

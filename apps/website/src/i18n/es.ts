@@ -1,7 +1,6 @@
 import type { Texts } from './en';
 
 const repository = 'https://github.com/Open-Layer/OpenSMS';
-const googlePlay = 'https://play.google.com/store/apps/details?id=app.opensms';
 
 /** Los textos en español. Usa las mismas palabras que la app (values-es/strings.xml). */
 export const es: Texts = {
@@ -15,7 +14,9 @@ export const es: Texts = {
   hero: {
     title: 'La app de mensajes que también usan tus sistemas',
     lede: 'OpenSMS es una app de SMS de código abierto para Android. Activa su API, y tu tienda, tu servidor o un script podrán enviar mensajes con tu teléfono y tu SIM.',
-    install: { text: 'Descargar en Google Play', url: googlePlay },
+    install: 'Descargar en Google Play',
+    pending: 'En desarrollo: todavía no hay una versión para instalar.',
+    needs: 'Necesita Android 10 o posterior.',
     code: { text: 'Ver el proyecto en GitHub', url: repository },
     guide: { text: 'Leer la guía de la API (en inglés)', url: `${repository}/blob/main/docs/api-guide.md` },
   },
@@ -70,7 +71,7 @@ export const es: Texts = {
       { name: 'La API no cifra', detail: 'Otra persona en la misma red podría leer los mensajes y la clave de API. Úsala solo en una red de confianza, o por una VPN. Si activas Firebase para enviar desde internet, Google también puede leerlos.' },
       { name: 'Paga tu plan móvil', detail: 'Cada SMS tiene el precio de tu plan. Las operadoras pueden bloquear una línea que envía el mismo texto a muchas personas.' },
       { name: 'No hay chats RCS', detail: 'Android no los ofrece a otras apps. Si los usas ahora, desactívalos antes de cambiar.' },
-      { name: 'Faltan algunas partes', detail: 'Los MMS, las conversaciones de grupo, el bloqueo de números y recibir las respuestas por webhooks todavía no existen.' },
+      { name: 'Faltan algunas partes', detail: 'Las fotos y los mensajes de grupo (MMS) se pierden mientras OpenSMS es la app predeterminada. Bloquear números y recibir las respuestas por webhooks todavía no existe.' },
     ],
   },
   privacyLine: 'OpenSMS no tiene cuentas, telemetría ni servidores propios. Tus mensajes van de tu teléfono a tu operadora. Las solicitudes de tus sistemas pasan por Google solo si activas Firebase.',

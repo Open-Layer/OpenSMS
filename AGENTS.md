@@ -85,7 +85,16 @@ The v1 decisions are approved and recorded. The app sends,
 receives, shows and notifies SMS. The gateway sends SMS to
 one or many people with one or two SIMs, now or at a
 date, tells their status, cancels, retries, reads the
-history and notifies through webhooks. MMS do not exist yet.
+history and notifies through webhooks. It also accepts
+requests through Firebase.
+
+These parts of v1 do not exist yet: MMS, writing to
+groups, number blocking, incoming SMS through webhooks,
+the diagnostic file and signed releases.
+
+The issues before December 24, 2026 are in
+https://github.com/Open-Layer/OpenSMS-legacy. See
+docs/adr/0029-new-repository.md.
 
 Still pending:
 

@@ -2,7 +2,7 @@
 
 - Status: Accepted, partly superseded by [ADR 0019](0019-no-sending-limits.md)
 - Date: 2026-12-22
-- Related issue: [#15](https://github.com/Open-Layer/OpenSMS/issues/15)
+- Related issue: [#15](https://github.com/Open-Layer/OpenSMS-legacy/issues/15)
 
 ## Context
 

@@ -22,9 +22,12 @@ También puedes [informar de un error en GitHub](https://github.com/Open-Layer/O
 - Vuelve a copiar la dirección desde la app. La red puede darle otra al teléfono.
 - Prueba con otra red. Algunas redes Wi-Fi para invitados no dejan que los dispositivos se vean entre sí.
 - Si la respuesta es `401`, revisa la clave de API. Después de 10 incorrectas, el teléfono bloquea esa dirección durante 15 minutos.
+- Si usas una VPN y la respuesta es `403`, activa **Permitir conexiones por VPN** en **Ajustes > Conexión**.
 
 La [guía de la API](https://github.com/Open-Layer/OpenSMS/blob/main/docs/api-guide.md#errors) (en inglés) explica los demás errores.
 
 ## La API se detiene sola
 
 Algunos teléfonos detienen las apps que no estás usando. En OpenSMS, abre **Ajustes > Conexión > Ahorro de batería**. Ahí se explica qué cambiar en tu teléfono.
+
+Si se detiene al reiniciar el teléfono, activa **Iniciar al encender el teléfono**, también en **Ajustes > Conexión**.

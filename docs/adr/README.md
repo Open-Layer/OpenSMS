@@ -50,7 +50,7 @@ Link related ADRs when applicable.
 | [0004](0004-application-architecture.md) | Application architecture and module boundaries | Accepted |
 | [0005](0005-connectivity-model.md) | Connectivity model | Accepted, partly superseded by 0027 |
 | [0006](0006-api-authentication-and-transport.md) | API authentication and transport security | Accepted, partly superseded by 0022 |
-| [0007](0007-rest-api-contract-v1.md) | REST API contract (v1) | Accepted, partly superseded by 0020 |
+| [0007](0007-rest-api-contract-v1.md) | REST API contract (v1) | Accepted, partly superseded by 0020 and 0021 |
 | [0008](0008-outbound-queue-and-delivery-status.md) | Outbound queue, retries, idempotency and delivery status | Accepted, partly superseded by 0020 |
 | [0009](0009-webhooks.md) | Webhooks for delivery status and incoming messages | Accepted, partly superseded by 0023 |
 | [0010](0010-persistence-and-data-protection.md) | Persistence and data protection | Accepted, partly superseded by 0020 and 0022 |
@@ -72,3 +72,4 @@ Link related ADRs when applicable.
 | [0026](0026-navigation-and-settings.md) | Main screens and settings of the app | Accepted |
 | [0027](0027-firebase-requests.md) | Requests through Firebase | Accepted |
 | [0028](0028-repository-layout-and-website-hosting.md) | Layout of the repository and hosting of the website | Accepted |
+| [0029](0029-new-repository.md) | New repository of the project | Accepted |

@@ -6,6 +6,7 @@ This directory contains project-specific documentation.
 
 - [API guide](api-guide.md)
 - [API contract](openapi.yaml)
+- [Firebase guide](firebase-guide.md)
 - [Architecture decisions](adr/README.md)
 - [Deployment and operations](deployment.md)
 - [Brand](brand/README.md)

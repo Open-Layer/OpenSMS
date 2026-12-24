@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Related issue: [#72](https://github.com/Open-Layer/OpenSMS/issues/72)
+- Related issue: [#72](https://github.com/Open-Layer/OpenSMS-legacy/issues/72)
 
 ## Context
 

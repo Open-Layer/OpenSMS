@@ -1,8 +1,8 @@
 # 0009 — Webhooks for delivery status and incoming messages
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0023](0023-webhooks-of-the-messages.md)
 - Date: 2026-12-22
-- Related issue: [#12](https://github.com/Open-Layer/OpenSMS/issues/12)
+- Related issue: [#12](https://github.com/Open-Layer/OpenSMS-legacy/issues/12)
 
 ## Context
 
