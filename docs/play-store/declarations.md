@@ -9,7 +9,7 @@ The texts in boxes are ready to copy. Google does not say how long they can be, 
 ## Before you send it
 
 - [ ] A signed bundle, with the key of [ADR 0013](../adr/0013-distribution-and-signing.md).
-- [ ] The [two videos](#videos), in an address that Google can open without an account.
+- [ ] The [two videos](#videos) show the version that you send, and Google can open them without an account.
 - [ ] The app works on a real phone.
 - [ ] Every answer of this document is still true for the version that you send.
 
@@ -147,12 +147,19 @@ There is no form for them yet. From 2027-01-27, an app that targets Android 17 (
 When it changes, this is the reason:
 
 ```text
-OpenSMS is the default SMS app. It shows the name of each person in the list of conversations, in the notifications and in the search. The contact picker only gives the people that the user chooses one by one, so it cannot put names on the messages that arrive. The permission is optional. The names stay on the phone.
+OpenSMS is the default SMS app. It shows the name of each person in the list of conversations, in the notifications and in the search. The contact picker only gives the people that the user chooses one by one, so it cannot put names on the messages that arrive. Android gives the permission with the role of SMS app, and the user can remove it. The names stay on the phone.
 ```
 
 ## Videos
 
-Google asks for one for the SMS permissions and another one for the service. Record them in English, on an emulator, with the invented data and the build of [the screenshots](README.md#images). Never record a real conversation or a key that works after the video.
+Google asks for one for the SMS permissions and another one for the service. It accepts a link to YouTube, which it prefers, or to a file.
+
+| File | Form |
+|---|---|
+| [`videos/sms-app.mp4`](videos/sms-app.mp4) | SMS permissions |
+| [`videos/foreground-service.mp4`](videos/foreground-service.mp4) | Foreground service |
+
+If the app changes, record them again in English, on an emulator, with the invented data and the build of [the screenshots](README.md#images). Never record a real conversation or a key that works after the video. The key of these ones was deleted with its emulator.
 
 **SMS app**
 

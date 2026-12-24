@@ -16,7 +16,7 @@ Hay otro proyecto de código abierto con el mismo nombre, que también envía SM
 2. Instala OpenSMS y ábrela.
 3. Toca **Usar como predeterminada** y elige OpenSMS. Si Android no te pregunta, toca **Abrir ajustes** y elígela como app de SMS.
 4. Activa las notificaciones cuando la app te lo ofrezca. Sin ellas, los mensajes llegan, pero OpenSMS no puede avisarte.
-5. Si quieres ver nombres en lugar de números, abre **Ajustes > Nombres de contactos** y permite el acceso a tus contactos. Es opcional.
+5. Si ves números en lugar de los nombres de tus contactos, abre **Ajustes > Nombres de contactos** y permite el acceso. Es opcional: ahí también puedes quitarlo.
 
 Los SMS que ya tenías aparecen solos, porque los guarda Android y no cada app.
 
