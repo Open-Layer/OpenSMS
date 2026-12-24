@@ -1,6 +1,6 @@
 # Brand
 
-The name is **OpenSMS**, in one word. The project is not related to [daslearning-org/OpenSMS](https://github.com/daslearning-org/OpenSMS), which has the same name.
+The name is **OpenSMS**, in one word.
 
 | File | What it is |
 |---|---|

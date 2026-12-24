@@ -34,7 +34,7 @@ Work follows three internal milestones: SMS messaging, then the gateway, then MM
 
 - The messaging part must be good enough to replace the app people already use.
 - There is no RCS, because Android has no public API that lets third-party messaging apps offer it. The app must say so before asking for the default role.
-- Another open source project, [daslearning-org/OpenSMS](https://github.com/daslearning-org/OpenSMS), uses the same name for an SMS gateway for Android. The maintainer kept the name knowing this. The documentation and the store listing must make clear that the projects are not related. A trademark search is pending.
+- Another open source project, [daslearning-org/OpenSMS](https://github.com/daslearning-org/OpenSMS), uses the same name for an SMS gateway for Android. The maintainer kept the name knowing this. A trademark search is pending.
 
 ## Supersedes / Superseded by
 
