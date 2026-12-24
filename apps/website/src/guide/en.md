@@ -16,7 +16,7 @@ There is another open source project with the same name, which is also an SMS ga
 2. Install OpenSMS and open it.
 3. Touch **Set as default app** and choose OpenSMS. If Android does not ask you, touch **Open settings** and choose it as the SMS app.
 4. Turn on the notifications when the app offers it. Without them, the messages arrive, but OpenSMS cannot tell you.
-5. If you want to see names instead of numbers, open **Settings > Contact names** and allow the access to your contacts. It is optional.
+5. If you see numbers instead of the names of your contacts, open **Settings > Contact names** and allow the access. It is optional: there you can also remove it.
 
 The SMS that you already had appear by themselves, because Android stores them and not each app.
 

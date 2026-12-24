@@ -34,7 +34,9 @@ The description has to say that OpenSMS is the default messaging app and what th
 
 Google has [rules for these images](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en): no transparency, except in the icon, and no words such as "free", "new" or "best".
 
-To create them again, you need Google Chrome and the packages of the website (`npm ci` in `apps/website`):
+The videos for the reviewers of Google are in `videos/`. The [declarations](declarations.md#videos) say what they show.
+
+To create the images again, you need Google Chrome and the packages of the website (`npm ci` in `apps/website`):
 
 1. Open an emulator, never a real phone, and install a debug build with `-Popensms.realTransport=true`. Without it, the conversation says that it is a test version.
 2. Set the size of the screen with `adb shell wm size 1080x1887`, and use the navigation by gestures.
