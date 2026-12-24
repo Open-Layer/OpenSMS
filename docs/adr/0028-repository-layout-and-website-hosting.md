@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Related issue: [#48](https://github.com/Open-Layer/OpenSMS/issues/48). The maintainer chose the layout and GitHub Pages.
+- Related issue: [#48](https://github.com/Open-Layer/OpenSMS-legacy/issues/48). The maintainer chose the layout and GitHub Pages.
 
 ## Context
 

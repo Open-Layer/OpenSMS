@@ -350,7 +350,7 @@
     <string name="gateway_docs_saved">El contrato se guardó</string>
     <string name="gateway_docs_not_saved">No se pudo guardar el contrato. Elige otra carpeta</string>
     <string name="gateway_docs_guide">Abrir la guía</string>
-    <string name="gateway_docs_guide_detail">En la web del proyecto, en inglés</string>
+    <string name="gateway_docs_guide_detail">En GitHub, en inglés</string>
     <string name="gateway_docs_copy">Copiar el ejemplo</string>
     <string name="gateway_internet">Desde internet</string>
     <string name="gateway_firebase">Firebase</string>

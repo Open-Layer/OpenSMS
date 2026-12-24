@@ -1,8 +1,8 @@
 # 0010 — Persistence and data protection
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md) and [ADR 0022](0022-api-keys-and-retention.md)
 - Date: 2026-12-22
-- Related issue: [#13](https://github.com/Open-Layer/OpenSMS/issues/13)
+- Related issue: [#13](https://github.com/Open-Layer/OpenSMS-legacy/issues/13)
 
 ## Context
 

@@ -1,8 +1,8 @@
 # 0005 — Connectivity model
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0027](0027-firebase-requests.md)
 - Date: 2026-12-22
-- Related issue: [#8](https://github.com/Open-Layer/OpenSMS/issues/8)
+- Related issue: [#8](https://github.com/Open-Layer/OpenSMS-legacy/issues/8)
 
 ## Context
 

@@ -1,8 +1,8 @@
 # 0008 — Outbound queue, retries, idempotency and delivery status
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md)
 - Date: 2026-12-22
-- Related issue: [#11](https://github.com/Open-Layer/OpenSMS/issues/11)
+- Related issue: [#11](https://github.com/Open-Layer/OpenSMS-legacy/issues/11)
 
 ## Context
 

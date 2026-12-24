@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Related issue: [#35](https://github.com/Open-Layer/OpenSMS/issues/35)
+- Related issue: [#35](https://github.com/Open-Layer/OpenSMS-legacy/issues/35)
 
 ## Context
 
@@ -72,7 +72,7 @@ Android blocks HTTP by default, and it cannot be allowed only for private addres
 - An event can arrive twice or in another order. The systems must use `eventId` and `timestamp`.
 - With HTTP, someone on the same network can read the events, but not create false ones.
 - A phone without a connection for more than 24 hours loses events. The systems can still ask the API.
-- The incoming messages are not notified yet ([#36](https://github.com/Open-Layer/OpenSMS/issues/36)).
+- The incoming messages are not notified yet ([#36](https://github.com/Open-Layer/OpenSMS-legacy/issues/36)).
 
 ## Supersedes / Superseded by
 

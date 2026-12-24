@@ -387,6 +387,7 @@ If the phone rejects a complete request, there are no events. **Settings > Conne
 
 | Reason | Solution |
 |---|---|
+| The API was off | Turn on **Use the API** in the settings, and send it again. |
 | Without an API key that works | Check `apiKey`. |
 | It arrived more than a day late | Send it again with another `idempotencyKey`. |
 | Google discarded the requests that were waiting | The phone was off for a long time, or had more than 100 requests waiting. Find out which messages have no events, and send them again. |

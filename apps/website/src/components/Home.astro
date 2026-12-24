@@ -2,6 +2,7 @@
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Code from './Code.astro';
+import { googlePlay } from '../googlePlay';
 import { texts, type Language } from '../i18n';
 
 interface Props {
@@ -39,12 +40,17 @@ const answer = `{
       <h1>{t.hero.title}</h1>
       <p class="lede">{t.hero.lede}</p>
       <div class="actions">
-        <a class="badge" href={t.hero.install.url}>
-          <img src={badge.src} width={badge.width} height={badge.height} alt={t.hero.install.text} />
-        </a>
+        {
+          googlePlay.published && (
+            <a class="badge" href={googlePlay.url}>
+              <img src={badge.src} width={badge.width} height={badge.height} alt={t.hero.install} />
+            </a>
+          )
+        }
         <a href={t.hero.code.url}>{t.hero.code.text}</a>
         <a href={t.hero.guide.url}>{t.hero.guide.text}</a>
       </div>
+      <p class="needs">{!googlePlay.published && t.hero.pending} {t.hero.needs}</p>
     </div>
 
     <figure class="route" aria-label={t.route.label}>

@@ -22,9 +22,12 @@ You can also [report an error on GitHub](https://github.com/Open-Layer/OpenSMS/i
 - Copy the address from the app again. The network can give the phone a different one.
 - Try another network. Some Wi-Fi networks for guests do not let the devices see each other.
 - If the answer is `401`, check the API key. After 10 wrong ones, the phone blocks that address for 15 minutes.
+- If you use a VPN and the answer is `403`, turn on **Allow VPN connections** in **Settings > Connection**.
 
 The [API guide](https://github.com/Open-Layer/OpenSMS/blob/main/docs/api-guide.md#errors) explains the other errors.
 
 ## The API stops by itself
 
 Some phones stop the apps that you are not using. In OpenSMS, open **Settings > Connection > Battery saver**. It explains what to change on your phone.
+
+If it stops when you restart the phone, turn on **Start when the phone turns on**, also in **Settings > Connection**.

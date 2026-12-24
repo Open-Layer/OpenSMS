@@ -1,6 +1,6 @@
 # Google Play
 
-The texts and images of the page of OpenSMS in Google Play go in this folder. There are none yet: [#45](https://github.com/Open-Layer/OpenSMS/issues/45) follows the first submission, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
+The texts and images of the page of OpenSMS in Google Play go in this folder. There are none yet: [#45](https://github.com/Open-Layer/OpenSMS-legacy/issues/45) follows the first submission, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
 
 ## Addresses
 

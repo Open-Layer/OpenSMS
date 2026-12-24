@@ -1,6 +1,6 @@
 /**
  * The website has the privacy policy and the terms only when a maintainer approves their text.
- * See https://github.com/Open-Layer/OpenSMS/issues/16.
+ * See https://github.com/Open-Layer/OpenSMS-legacy/issues/16.
  */
 export const legal = {
   /** Where people can write. Google Play requires it for the privacy policy. */

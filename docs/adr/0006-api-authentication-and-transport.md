@@ -1,8 +1,8 @@
 # 0006 — API authentication and transport security
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0022](0022-api-keys-and-retention.md)
 - Date: 2026-12-22
-- Related issue: [#9](https://github.com/Open-Layer/OpenSMS/issues/9)
+- Related issue: [#9](https://github.com/Open-Layer/OpenSMS-legacy/issues/9)
 
 ## Context
 

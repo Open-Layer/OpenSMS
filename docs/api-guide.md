@@ -11,9 +11,9 @@ OpenSMS turns an Android phone into an SMS gateway for your own systems. They se
 1. Connect the phone and your system to the same network.
 2. In OpenSMS, open **Settings** and turn on **Use the API**.
 3. Copy the API key. The phone shows it only once.
-4. Prevent Android from stopping the app, with the steps that the same screen shows for your phone.
+4. Prevent Android from stopping the app, with the steps for your phone in **Settings > Connection > Battery saver**.
 
-The screen shows the address of the phone, such as `http://192.168.1.20:8080`. Reserve that address in your router, so that it does not change.
+The **API** screen shows the address of the phone, such as `http://192.168.1.20:8080`. Reserve that address in your router, so that it does not change.
 
 The examples use these variables:
 
@@ -190,7 +190,7 @@ The address must use `https://` with a valid certificate. In your local network,
 ```
 
 - Answer with a status from `200` to `299` in less than 10 seconds, and do the slow work later.
-- If your system does not answer, the phone tries again for 24 hours. In **Webhooks > See the notices**, the phone shows what each system received in the last 7 days.
+- If your system does not answer, the phone tries again for 24 hours. **Settings > Notices to your systems > Log of notices** shows what each system received in the last 7 days, or fewer if you keep the activity for less time.
 - An event can arrive more than once: ignore an `eventId` that you already have. They can also arrive in another order: `timestamp` says when each one happened.
 - The events never have the text of the message.
 
@@ -267,7 +267,7 @@ With two SIMs, the messages take turns between them, so a list takes half the ti
 
 They do not need a body. If it is not possible, the answer is `409`.
 
-The phone also tries again by itself when there is no signal, up to 5 times. You can change it in **Settings > SIMs and sending**.
+The phone also tries again by itself when it could not send the message, for example because there was no signal. It tries 5 times in total. You can change it in **Settings > SIMs and sending**.
 
 ## Find messages and operations
 

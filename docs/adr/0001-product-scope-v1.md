@@ -1,8 +1,8 @@
 # 0001 — Product scope and v1 feature set
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md) and [ADR 0024](0024-scheduled-sending.md)
 - Date: 2026-12-22
-- Related issue: [#4](https://github.com/Open-Layer/OpenSMS/issues/4)
+- Related issue: [#4](https://github.com/Open-Layer/OpenSMS-legacy/issues/4)
 
 ## Context
 

@@ -18,9 +18,9 @@ Do not claim that a deployment method is supported until it has been implemented
 
 ## Website
 
-The [website](../apps/website/README.md) is static, and GitHub Pages publishes it at `https://opensms.app`, as [ADR 0028](adr/0028-repository-layout-and-website-hosting.md) decided. [#48](https://github.com/Open-Layer/OpenSMS/issues/48) stays open until it is online.
+The [website](../apps/website/README.md) is static, and GitHub Pages publishes it at `https://opensms.app`, as [ADR 0028](adr/0028-repository-layout-and-website-hosting.md) decided.
 
-The [Website workflow](../.github/workflows/website.yml) checks, builds and publishes it when `apps/website/` changes in `main`. A maintainer can also start it by hand, in the Actions tab of GitHub. To go back to a previous version, revert its commit.
+The [Website workflow](../.github/workflows/website.yml) checks, builds and publishes it when `apps/website/` or the workflow itself changes in `main`. A maintainer can also start it by hand, in the Actions tab of GitHub. To go back to a previous version, revert its commit.
 
 It needs this configuration, only once and in this order:
 
@@ -28,3 +28,5 @@ It needs this configuration, only once and in this order:
 2. In Cloudflare, the DNS of `opensms.app`: a `CNAME` record with the name `@` and the target `open-layer.github.io`, without the name of the repository. Remove the other `A`, `AAAA` and `CNAME` records of `@`.
 3. Keep that record as **DNS only** until GitHub has the certificate and lets you turn on **Enforce HTTPS**. It can take up to 24 hours.
 4. If you turn on the proxy of Cloudflare after that, use the **Full (strict)** encryption mode. With **Flexible**, the pages redirect forever.
+
+A domain can only be in one repository. To move the website to another one, publish it there first, remove the domain from the old repository, and add it to the new one at once. The `.app` domains only open over HTTPS, so the website is offline until GitHub has the new certificate.

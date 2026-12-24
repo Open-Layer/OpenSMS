@@ -1,8 +1,8 @@
 # 0018 — How the API shows the history
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0020](0020-operations-and-bulk-sending.md)
 - Date: 2026-12-22
-- Related issue: [#37](https://github.com/Open-Layer/OpenSMS/issues/37)
+- Related issue: [#37](https://github.com/Open-Layer/OpenSMS-legacy/issues/37)
 
 ## Context
 

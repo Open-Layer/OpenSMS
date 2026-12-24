@@ -2,7 +2,7 @@
 
 - Status: Accepted, partly superseded by [ADR 0028](0028-repository-layout-and-website-hosting.md)
 - Date: 2026-12-23
-- Related issue: [#48](https://github.com/Open-Layer/OpenSMS/issues/48)
+- Related issue: [#48](https://github.com/Open-Layer/OpenSMS-legacy/issues/48)
 
 ## Context
 

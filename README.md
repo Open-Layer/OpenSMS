@@ -2,7 +2,7 @@
 
 Open-source messaging app for Android that also works as an SMS and MMS gateway for your local network.
 
-> **Status:** in development. SMS and the API to send and read them work in development builds. There is no version to install yet, and MMS and the replies through webhooks are missing.
+> **Status:** in development. SMS and the API to send and read them work in development builds. There is no version to install yet. MMS, writing to group conversations, number blocking and the replies through webhooks are missing.
 
 ## What v1 will include
 
@@ -49,7 +49,7 @@ cd apps/mobile
 ./gradlew check
 ```
 
-Debug builds use a simulated transport and do not send real messages. To build one that does, which can cost money:
+Debug builds use a simulated transport and do not send real messages. Release builds always send them. To build a debug one that does, which can cost money:
 
 ```bash
 ./gradlew assembleDebug -Popensms.realTransport=true
@@ -74,6 +74,7 @@ On Android 10, restart the phone if you update a development build that did not 
 - [API contract](docs/openapi.yaml)
 - [Architecture decisions](docs/adr/README.md)
 - [Project documentation](docs/README.md)
+- [Previous repository](https://github.com/Open-Layer/OpenSMS-legacy), with the issues and the history until December 2026
 - [Website](apps/website/README.md)
 - [Contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
 
