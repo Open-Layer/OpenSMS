@@ -1,6 +1,6 @@
 # Google Play
 
-The texts and images of the page of OpenSMS in Google Play go in this folder. The app is not in Google Play yet: [#45](https://github.com/Open-Layer/OpenSMS-legacy/issues/45) says what the first submission needs, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
+The texts and images of the page of OpenSMS in Google Play go in this folder. The app is not in Google Play yet: the [declarations](declarations.md) say what the first submission needs and what to answer, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
 
 ## Addresses
 
@@ -11,6 +11,18 @@ The texts and images of the page of OpenSMS in Google Play go in this folder. Th
 | Support | `https://opensms.app/support` | `https://opensms.app/es/support` |
 
 The website must be online before the app goes to review.
+
+## Texts
+
+| File, in `en/` and `es/` | Field in Google Play | Limit |
+|---|---|---|
+| `title.txt` | App name | 30 characters |
+| `short-description.txt` | Short description | 80 |
+| `full-description.txt` | Full description | 4,000 |
+
+Copy them as they are. Google Play does not read Markdown, so each paragraph is in one line. It has [rules for these texts](https://support.google.com/googleplay/android-developer/answer/9898842?hl=en): no emojis, lists of keywords, prices or comparisons with other apps.
+
+The description has to say that OpenSMS is the default messaging app and what the API does, because Google compares it with the declarations.
 
 ## Images
 
@@ -35,7 +47,7 @@ node docs/play-store/source/render.mjs path/to/the/folder
 
 ## Rules
 
-- Only write about what the submitted version does.
+- Only write about what the submitted version does. If a function changes, change the texts and the declarations too.
 - The screenshots only have invented names, texts and `555-01xx` numbers.
 - Say that the project is not related to the other one with the same name, as [ADR 0001](../adr/0001-product-scope-v1.md) asks.
 - The logo and its colors are in [brand](../brand/README.md).
