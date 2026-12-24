@@ -28,7 +28,7 @@ jobs:
           - name: checks
             tasks: check
           - name: builds
-            tasks: assembleDebug assembleRelease
+            tasks: assembleDebug assembleRelease bundleRelease
     name: android (${{ matrix.name }})
     defaults:
       run:
@@ -43,6 +43,9 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew --continue ${{ matrix.tasks }}
+      # It uses a key that only exists in this step. The real one is only in release.yml.
+      - if: matrix.name == 'builds'
+        run: scripts/test-sign-release.sh
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 10

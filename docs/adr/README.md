@@ -74,3 +74,4 @@ Link related ADRs when applicable.
 | [0028](0028-repository-layout-and-website-hosting.md) | Layout of the repository and hosting of the website | Accepted |
 | [0029](0029-new-repository.md) | New repository of the project | Accepted |
 | [0030](0030-smaller-scope-of-v1.md) | Smaller scope of v1 | Accepted |
+| [0031](0031-signing-in-ci.md) | Signing the versions in CI | Accepted |
