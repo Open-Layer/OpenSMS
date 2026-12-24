@@ -1,6 +1,6 @@
 # Declarations for Google Play
 
-The answers for the forms of Play Console, for version 0.1.0. A maintainer has to read them, send them from the account of Grupo EFE, S.A., and be responsible for them. They are written in English because the reviewers of Google read them.
+The answers for the forms of Play Console, for version 1.0.0. A maintainer has to read them, send them from the account of Grupo EFE, S.A., and be responsible for them. They are written in English because the reviewers of Google read them.
 
 The rules were read on 2026-12-24. Google changes them, and the forms can use other words. If a question is not here, answer it with what the [privacy policy](../../apps/website/src/legal/privacy.en.md) says, and add it to this document.
 
