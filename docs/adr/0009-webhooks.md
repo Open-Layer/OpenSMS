@@ -1,6 +1,6 @@
 # 0009 — Webhooks for delivery status and incoming messages
 
-- Status: Accepted, partly superseded by [ADR 0023](0023-webhooks-of-the-messages.md)
+- Status: Accepted, partly superseded by [ADR 0023](0023-webhooks-of-the-messages.md) and [ADR 0030](0030-smaller-scope-of-v1.md)
 - Date: 2026-12-22
 - Related issue: [#12](https://github.com/Open-Layer/OpenSMS-legacy/issues/12)
 
@@ -39,4 +39,4 @@ Systems need to know when a message changes status or a reply arrives. Incoming 
 
 ## Supersedes / Superseded by
 
-[ADR 0023](0023-webhooks-of-the-messages.md) changes the events of the messages that the API sends, and lets a request choose the address. What this document says about incoming messages still applies.
+[ADR 0023](0023-webhooks-of-the-messages.md) changes the events of the messages that the API sends, and lets a request choose the address. [ADR 0030](0030-smaller-scope-of-v1.md) removes the incoming messages.

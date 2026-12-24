@@ -60,7 +60,7 @@ fun SmsRoleScreen(
 private fun Changes() {
     Point(R.string.role_rcs_title, R.string.role_rcs_body)
     Point(R.string.role_messages_title, R.string.role_messages_body)
-    Point(R.string.role_pending_title, R.string.role_pending_body)
+    Point(R.string.role_mms_title, R.string.role_mms_body)
 }
 
 @Composable

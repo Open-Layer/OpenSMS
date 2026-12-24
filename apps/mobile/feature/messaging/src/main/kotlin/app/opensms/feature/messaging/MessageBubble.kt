@@ -150,7 +150,7 @@ private fun Bubble(
             color = color,
         ) {
             Text(
-                text = message.text ?: stringResource(R.string.message_mms_pending),
+                text = message.text ?: stringResource(R.string.message_mms_detail),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 fontStyle = if (message.text == null) FontStyle.Italic else null,
                 style = MaterialTheme.typography.bodyLarge,

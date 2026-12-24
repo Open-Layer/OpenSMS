@@ -12,27 +12,28 @@ Report any inability to access these documents.
 ## Project Overview
 
 OpenSMS is an Android app that replaces the default
-messaging app and also works as an SMS and MMS gateway,
-through a REST API on the local network.
+messaging app and also works as an SMS gateway, through
+a REST API on the local network.
 
 ## Approved Scope (v1)
 
-- Messaging app: SMS, MMS, groups, dual SIM, search
-  and number blocking.
-- Embedded REST API to send SMS and MMS.
+- Messaging app: SMS, dual SIM and search.
+- Embedded REST API to send SMS.
 - Message queue and delivery status.
 - Message history through the API, disabled by default.
 - Bulk and scheduled sending through the API.
-- Webhook notifications.
+- Webhook notifications of the sent messages.
 - Requests to send through a Firebase project of each
   user, disabled by default.
 
-Out of scope for v1: relay or cloud server, multiple
-phones, backup and restore.
+Out of scope for v1: MMS, writing to groups, number
+blocking, forwarding incoming SMS through webhooks,
+diagnostic file, relay or cloud server, multiple phones,
+backup and restore.
 
 See docs/adr/0001-product-scope-v1.md, the ADR 0020 and
-0024 for the bulk and scheduled sending, and the ADR 0027
-for Firebase.
+0024 for the bulk and scheduled sending, the ADR 0027 for
+Firebase, and the ADR 0030 for what was removed.
 
 ## Project-Specific Requirements
 
@@ -88,16 +89,10 @@ date, tells their status, cancels, retries, reads the
 history and notifies through webhooks. It also accepts
 requests through Firebase.
 
-These parts of v1 do not exist yet: MMS, writing to
-groups, number blocking, incoming SMS through webhooks,
-the diagnostic file and signed releases.
+Signed releases do not exist yet.
 
 The issues before December 24, 2026 are in
 https://github.com/Open-Layer/OpenSMS-legacy. See
 docs/adr/0029-new-repository.md.
-
-Still pending:
-
-- Devices and carriers for MMS validation.
 
 Do not implement unapproved decisions.

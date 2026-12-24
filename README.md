@@ -1,14 +1,16 @@
 # OpenSMS
 
-Open-source messaging app for Android that also works as an SMS and MMS gateway for your local network.
+Open-source messaging app for Android that also works as an SMS gateway for your local network.
 
-> **Status:** in development. SMS and the API to send and read them work in development builds. There is no version to install yet. MMS, writing to group conversations, number blocking and the replies through webhooks are missing.
+> **Status:** in development. SMS and the API to send and read them work in development builds. There is no version to install yet.
 
 ## What v1 will include
 
-- **Messaging app:** SMS, MMS and group conversations, dual SIM, search, number blocking and quick replies. It replaces the default messaging app.
+- **Messaging app:** SMS conversations, dual SIM, search and quick replies. It replaces the default messaging app.
 - **Optional gateway:** a REST API that runs on the phone, so your own systems can send messages and find out what happens to each one, by asking or through webhooks. It is disabled by default.
 - **No servers of ours:** no accounts, no telemetry and no relay server. To send from the internet, you can use a project of your own in Firebase, which is off by default.
+
+It will not have MMS, so photos and group messages are lost while it is the default messaging app. It will not block numbers or forward the messages that arrive either. See [ADR 0030](docs/adr/0030-smaller-scope-of-v1.md).
 
 ## Use the API
 
@@ -55,7 +57,7 @@ Debug builds use a simulated transport and do not send real messages. Release bu
 ./gradlew assembleDebug -Popensms.realTransport=true
 ```
 
-The app can already replace the default messaging app for SMS, but MMS are lost. Do not use it on your main phone.
+The app can already replace the default messaging app, but photos and group messages are lost. Do not use a development build on your main phone.
 
 On Android 10, restart the phone if you update a development build that did not have the API. Android does not give network access to it until then.
 

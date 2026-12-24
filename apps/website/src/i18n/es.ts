@@ -71,7 +71,7 @@ export const es: Texts = {
       { name: 'La API no cifra', detail: 'Otra persona en la misma red podría leer los mensajes y la clave de API. Úsala solo en una red de confianza, o por una VPN. Si activas Firebase para enviar desde internet, Google también puede leerlos.' },
       { name: 'Paga tu plan móvil', detail: 'Cada SMS tiene el precio de tu plan. Las operadoras pueden bloquear una línea que envía el mismo texto a muchas personas.' },
       { name: 'No hay chats RCS', detail: 'Android no los ofrece a otras apps. Si los usas ahora, desactívalos antes de cambiar.' },
-      { name: 'Faltan algunas partes', detail: 'Las fotos y los mensajes de grupo (MMS) se pierden mientras OpenSMS es la app predeterminada. Bloquear números y recibir las respuestas por webhooks todavía no existe.' },
+      { name: 'Sin fotos ni mensajes de grupo', detail: 'OpenSMS solo funciona con SMS. Las fotos y los mensajes de grupo (MMS) se pierden mientras es la app predeterminada. Si los necesitas, usa otra app.' },
     ],
   },
   privacyLine: 'OpenSMS no tiene cuentas, telemetría ni servidores propios. Tus mensajes van de tu teléfono a tu operadora. Las solicitudes de tus sistemas pasan por Google solo si activas Firebase.',

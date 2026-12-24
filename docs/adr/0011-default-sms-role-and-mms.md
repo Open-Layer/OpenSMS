@@ -1,6 +1,6 @@
 # 0011 — Default messaging role and MMS implementation
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0030](0030-smaller-scope-of-v1.md)
 - Date: 2026-12-22
 - Related issue: [#14](https://github.com/Open-Layer/OpenSMS-legacy/issues/14)
 
@@ -34,4 +34,4 @@ Android can transport MMS, but the app must build and interpret the MMS format i
 
 ## Supersedes / Superseded by
 
-None.
+[ADR 0030](0030-smaller-scope-of-v1.md) removes MMS and groups. What this document says about the messaging role still applies.

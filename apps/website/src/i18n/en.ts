@@ -69,7 +69,7 @@ export const en = {
       { name: 'The API does not encrypt', detail: 'Someone else on the same network could read the messages and the API key. Use it only on a network that you trust, or through a VPN. If you turn on Firebase to send from the internet, Google can read them too.' },
       { name: 'Your mobile plan pays', detail: 'Each SMS has the price of your plan. Carriers can block a line that sends the same text to many people.' },
       { name: 'There are no RCS chats', detail: 'Android does not offer them to other apps. If you use them now, turn them off before you change.' },
-      { name: 'Some parts are missing', detail: 'Photos and group messages (MMS) are lost while OpenSMS is the default app. Blocking numbers and receiving the answers through webhooks do not exist yet.' },
+      { name: 'No photos or group messages', detail: 'OpenSMS only works with SMS. Photos and group messages (MMS) are lost while it is the default app. If you need them, use another app.' },
     ],
   },
   privacyLine: 'OpenSMS has no accounts, no telemetry and no server of its own. Your messages go from your phone to your carrier. The requests of your systems go through Google only if you turn on Firebase.',
