@@ -26,6 +26,9 @@ internal class MmsFiles
         /** @return what Android downloaded for a notice, which can be empty or missing. */
         fun downloaded(noticeId: Long): File = File(folder(), "download-$noticeId")
 
+        /** The message that Android sends. The same one, if it is asked again before the result. */
+        fun forSending(mmsId: Long): File = File(folder(), "send-$mmsId")
+
         /** What the phone answers to the carrier about a notice. */
         fun forAnswer(noticeId: Long): File = fresh("answer-$noticeId")
 

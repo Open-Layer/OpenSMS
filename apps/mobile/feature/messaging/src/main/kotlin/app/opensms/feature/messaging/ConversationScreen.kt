@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.DropdownMenuItem
@@ -62,7 +63,6 @@ fun ConversationScreen(
     val viewModel =
         hiltViewModel<ConversationViewModel, ConversationViewModel.Factory> { it.create(conversationId, foundSmsId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val sim by viewModel.sim.collectAsStateWithLifecycle()
     val newest =
         (state as? LoadState.Ready)
             ?.value
@@ -115,16 +115,51 @@ fun ConversationScreen(
         modifier = modifier,
         snackbar = snackbar,
     ) {
-        MessageInput(
+        ConversationInput(
+            viewModel = viewModel,
+            recipient = (state as? LoadState.Ready)?.value?.recipient,
             draft = draft,
-            sim = sim,
-            simulated = viewModel.simulated,
-            enabled = !sending,
-            countParts = viewModel::countParts,
-            onSelectSim = viewModel::selectSim,
-            onSend = { send { viewModel.send(draft.text.toString()).also { if (it) draft.clearText() } } },
+            snackbar = snackbar,
+            sending = sending,
+            send = ::send,
         )
     }
+}
+
+/**
+ * Where the user writes. With files, the message is an MMS. Without them, it is an SMS.
+ *
+ * @param send runs the block if no other message is being accepted, and tells the user if it is not accepted.
+ */
+@Composable
+private fun ConversationInput(
+    viewModel: ConversationViewModel,
+    recipient: MessageAddress?,
+    draft: TextFieldState,
+    snackbar: SnackbarHostState,
+    sending: Boolean,
+    send: (suspend () -> Boolean) -> Unit,
+) {
+    val sim by viewModel.sim.collectAsStateWithLifecycle()
+    val files = rememberMmsDraft(sim.selected, snackbar)
+    val attachments = hiltViewModel<AttachmentsViewModel>()
+    MessageInput(
+        draft = draft,
+        sim = sim,
+        simulated = viewModel.simulated,
+        enabled = !sending,
+        countParts = viewModel::countParts,
+        onSelectSim = viewModel::selectSim,
+        onSend = {
+            send {
+                val text = draft.text.toString()
+                val accepted =
+                    if (files.files.isEmpty()) viewModel.send(text) else attachments.send(recipient, text, sim.selected)
+                accepted.also { if (it) draft.clearText() }
+            }
+        },
+        mms = files,
+    )
 }
 
 /** @param input to write a message. It is not shown if the conversation does not allow answering. */

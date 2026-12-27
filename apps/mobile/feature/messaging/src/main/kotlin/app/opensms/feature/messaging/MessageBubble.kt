@@ -95,7 +95,7 @@ internal fun MessageBubble(
                     textAlign = if (message.incoming) TextAlign.Start else TextAlign.End,
                 )
             }
-            if (failed && message.id.type == MessageId.Type.SMS) SendAgainButton(message, onSendAgain)
+            if (failed) SendAgainButton(message, onSendAgain)
             if (message.download == MmsDownload.FAILED) {
                 TextButton(onClick = { mms.onDownload(message.id) }) { Text(stringResource(R.string.mms_try_again)) }
             }

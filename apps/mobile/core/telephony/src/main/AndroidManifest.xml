@@ -50,6 +50,10 @@
             android:name=".MmsDownloadReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".MmsSentReceiver"
+            android:exported="false" />
+
         <!-- Android gets access to one file at a time, when the app asks it to download or to send an MMS. -->
         <provider
             android:name=".MmsFileProvider"

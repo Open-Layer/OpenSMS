@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Receiving MMS. The phone downloads each message when the carrier announces it, and the conversation shows its text, its photos and its other files. If the download fails, the user can try again.
+- Sending MMS from a conversation: photos, videos, sounds and contacts. A photo is made smaller if the carrier needs it, and the app says before sending if a file does not fit or cannot go.
 
 ## [1.0.0]
 

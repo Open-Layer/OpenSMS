@@ -8,9 +8,11 @@ import app.opensms.core.model.Attachment
 import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.MmsNotice
 import app.opensms.core.model.MmsPart
+import app.opensms.core.model.OutgoingAttachment
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -150,6 +152,60 @@ class MmsStoreTest {
             assertEquals(listOf("Fotos de la feria ñ\n$TEXT"), unseen.map { it.text })
             repositories.messages.markRead(conversation.id)
             assertEquals(emptyList<Message>(), repositories.messages.unseen(conversation.id, limit = 10))
+        }
+
+    @Test
+    fun `a message that the user writes is in its conversation while it is sent, and then with its result`() =
+        runTest {
+            val photo = OutgoingAttachment("image/jpeg", "photo.jpg", IMAGE)
+            val written = StoredOutgoing(listOf(ANA), TEXT, listOf(photo), subscriptionId = 2)
+
+            val id = store.addOutgoing(written, now)
+
+            val sending = messages().single()
+            assertEquals(listOf(MessageStatus.SUBMITTED, TEXT, false), sending.run { listOf(status, text, incoming) })
+            assertEquals(listOf("image/jpeg"), sending.attachments.map { it.type })
+            val stored = checkNotNull(store.outgoing(id))
+            assertEquals(listOf(listOf(ANA), TEXT, 2), stored.run { listOf(recipients, text, subscriptionId) })
+            assertArrayEquals(IMAGE, stored.attachments.single().data)
+            assertEquals("photo.jpg", stored.attachments.single().name)
+
+            store.moveOutgoing(id, Mms.MESSAGE_BOX_SENT, now)
+            assertEquals(MessageStatus.SENT, messages().single().status)
+            store.moveOutgoing(id, Mms.MESSAGE_BOX_FAILED, now)
+            assertEquals(MessageStatus.FAILED, messages().single().status)
+            // Android did not say anything for a long time, so nobody knows what happened.
+            store.moveOutgoing(id, Mms.MESSAGE_BOX_OUTBOX, now - 3_600_000)
+            assertEquals(MessageStatus.UNKNOWN, messages().single().status)
+        }
+
+    @Test
+    fun `a message that arrived is not one that can be sent`() =
+        runTest {
+            val noticeId = checkNotNull(store.saveNotice(notice()))
+            val id = checkNotNull(store.saveDownloaded(noticeId, mms(), now))
+
+            assertNull(store.outgoing(id))
+            store.moveOutgoing(id, Mms.MESSAGE_BOX_FAILED, now)
+            assertNull(messages().single().status)
+        }
+
+    @Test
+    fun `if a written message cannot be stored, nothing of it stays in the store`() =
+        runTest {
+            store.addOutgoing(StoredOutgoing(listOf(ANA), "first", emptyList(), null), now)
+            provider.failParts = true
+
+            assertThrows(IllegalStateException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    store.addOutgoing(
+                        StoredOutgoing(listOf(ANA), TEXT, emptyList(), null),
+                        now,
+                    )
+                }
+            }
+
+            assertEquals(listOf("first"), messages().map { it.text })
         }
 
     private suspend fun messages(conversationId: Long? = null): List<Message> {

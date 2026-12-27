@@ -22,6 +22,9 @@ class FakeMessageStore : ContentProvider() {
     /** As when the store is full or damaged. */
     var failInserts = false
 
+    /** As when the store fails in the middle of a message, after its row is there. */
+    var failParts = false
+
     /** As for an app that is not the default one. */
     var readOnly = false
 
@@ -78,6 +81,7 @@ class FakeMessageStore : ContentProvider() {
         check(!failInserts) { "Insert rejected by the test" }
         val row = ContentValues(values)
         val table = table(uri)
+        check(!(failParts && table == "part")) { "Insert of a part rejected by the test" }
         val owner = uri.pathSegments.firstOrNull()?.toLongOrNull()
         when (table) {
             "sms" -> row.getAsString("address")?.let { row.put("thread_id", threadId(it)) }

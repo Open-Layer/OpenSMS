@@ -92,14 +92,35 @@ private fun Cursor.mms(now: Long): Message =
         date = long(Mms.DATE) * SECOND,
         status =
             when (int(Mms.MESSAGE_BOX)) {
-                Mms.MESSAGE_BOX_INBOX -> null
-                Mms.MESSAGE_BOX_OUTBOX -> MessageStatus.SUBMITTED
-                Mms.MESSAGE_BOX_FAILED -> MessageStatus.FAILED
-                else -> MessageStatus.SENT
+                Mms.MESSAGE_BOX_INBOX -> {
+                    null
+                }
+
+                // Android answers in a few minutes. After that, nobody knows whether the message was sent.
+                Mms.MESSAGE_BOX_OUTBOX -> {
+                    if (now - sendingSince() <
+                        SEND_TIME
+                    ) {
+                        MessageStatus.SUBMITTED
+                    } else {
+                        MessageStatus.UNKNOWN
+                    }
+                }
+
+                Mms.MESSAGE_BOX_FAILED -> {
+                    MessageStatus.FAILED
+                }
+
+                else -> {
+                    MessageStatus.SENT
+                }
             },
         subscriptionId = int(Mms.SUBSCRIPTION_ID).takeIf { it >= 0 },
         download = download(now),
     )
+
+/** When the last attempt to send a message started, or its date if another app wrote it. */
+private fun Cursor.sendingSince(): Long = (long(Mms.DATE_SENT).takeIf { it > 0 } ?: long(Mms.DATE)) * SECOND
 
 /** @return how the download is going, or `null` if the row is a message and not a notice. */
 internal fun Cursor.download(now: Long): MmsDownload? {
@@ -186,3 +207,4 @@ private const val STATUS_DOWNLOADING = 129
 private const val STATUS_FAILED = 130
 private const val STATUS_GONE = 135
 private const val DOWNLOAD_TIME = 10 * 60 * SECOND
+private const val SEND_TIME = 10 * 60 * SECOND
