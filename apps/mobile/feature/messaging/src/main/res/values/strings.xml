@@ -138,6 +138,23 @@
         <item quantity="one">%d person</item>
         <item quantity="other">%d people</item>
     </plurals>
+    <string name="block">Block</string>
+    <string name="unblock">Unblock</string>
+    <string name="block_title">Block this number?</string>
+    <string name="block_body">Its messages and its calls will not arrive, and you cannot recover them later. The messages that you already have stay here.</string>
+    <string name="block_failed">Android did not allow the change.</string>
+    <string name="blocked_notice">You blocked this number. Its messages and its calls do not arrive.</string>
+    <string name="blocked_title">Blocked numbers</string>
+    <string name="blocked_explanation">Android discards the messages of these numbers and rejects their calls. The phone app uses the same list.</string>
+    <string name="blocked_empty_title">No blocked numbers</string>
+    <string name="blocked_empty_body">Block a number from its conversation, or add it here. Its messages and its calls will not arrive.</string>
+    <string name="blocked_add">Block a number</string>
+    <string name="blocked_add_number">Phone number</string>
+    <string name="settings_blocked_none">None</string>
+    <plurals name="settings_blocked_count">
+        <item quantity="one">%d number</item>
+        <item quantity="other">%d numbers</item>
+    </plurals>
     <plurals name="send_parts">
         <item quantity="one">Uses %d SMS</item>
         <item quantity="other">Uses %d SMS</item>

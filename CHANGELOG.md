@@ -15,6 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The list of conversations shows the text of the last MMS.
 - MMS in the API. A request with `multipart/form-data` sends photos and other files, `GET /v1/messages/{id}/attachments/{attachmentId}` downloads them, and the history has the MMS of the phone.
 - The event `message.received`: a webhook can receive each SMS and MMS that arrives, with its sender, its text, and the type and size of its files. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
+- Blocking numbers, from a conversation and from a list in the settings. It is the list of Android, so the phone app has the same numbers, and their calls do not arrive either.
 
 ## [1.0.0]
 
