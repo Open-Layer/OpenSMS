@@ -63,6 +63,16 @@ for file in "${files[@]}"; do
         -e 's/Log\.e\(LOG_TAG, Arrays\.toString\(charsetStr\), e\);/Log.e(LOG_TAG, "Unknown charset of a part");/' \
         "$original" |
         awk -v tag="$TAG" '
+            # The whitespace that the checks of this repository refuse: at the end of a line, tabs in the indentation
+            # and empty lines at the end of the file. The code is the same.
+            {
+                sub(/[ \t]+$/, "")
+                if (match($0, /^[ \t]+/)) {
+                    indent = substr($0, 1, RLENGTH)
+                    gsub(/\t/, "    ", indent)
+                    $0 = indent substr($0, RLENGTH + 1)
+                }
+            }
             # The parser reserved memory with sizes that the message says, so a malformed message could exhaust it.
             # Nothing can be longer than what is left of the message.
             /^ +byte\[\] partData = new byte\[dataLength\];$/ {
@@ -74,20 +84,29 @@ for file in "${files[@]}"; do
             /^ +byte\[\] temp = new byte\[last\];$/ {
                 guard("last > pduDataStream.available()", "return false;")
             }
-            { print }
+            { emit($0) }
             # After the license, which stays as it was.
             !noticed && /^ \*\/$/ {
-                print "// This file comes from the Android Open Source Project, tag " tag "."
-                print "// OpenSMS changed it. README.md, in the folder of the package mms, says how."
+                emit("// This file comes from the Android Open Source Project, tag " tag ".")
+                emit("// OpenSMS changed it. README.md, in the folder of the package mms, says how.")
                 noticed = 1
+            }
+            # The empty lines wait until there is another line after them.
+            function emit(line) {
+                if (line == "") {
+                    empty++
+                    return
+                }
+                for (; empty > 0; empty--) print ""
+                print line
             }
             # With the indentation of the line that follows.
             function guard(condition, action,    indent) {
                 indent = $0
                 sub(/[^ ].*$/, "", indent)
-                print indent "if (" condition ") { // OpenSMS: longer than the rest of the message."
-                print indent "    " action
-                print indent "}"
+                emit(indent "if (" condition ") { // OpenSMS: longer than the rest of the message.")
+                emit(indent "    " action)
+                emit(indent "}")
             }
         ' >"$target/$file"
 

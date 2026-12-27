@@ -21,6 +21,7 @@ It comes from the Android Open Source Project, as [ADR 0011](../../../../../../.
 - **One log line.** `PduParser` wrote bytes of a message to the log when it did not know the charset of a part. It now writes a fixed text, because OpenSMS never logs content of a message.
 - **Three checks of sizes.** `PduParser` reserved memory with the sizes that the message says. A malformed message of a few bytes could ask for 2 GB and stop the app. It now refuses a size that is longer than the rest of the message.
 - **A notice in each file,** after the license, which says that OpenSMS changed it.
+- **Whitespace** that the checks of this repository refuse: at the end of a line, tabs in the indentation and an empty line at the end of a file. It was in 3 files, and the code is the same.
 
 ## What is not here
 
