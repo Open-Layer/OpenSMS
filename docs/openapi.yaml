@@ -559,6 +559,31 @@ webhooks:
       responses:
         "200":
           description: Your system received it.
+  received:
+    post:
+      summary: An SMS arrived
+      description: |
+        As the events of the messages, but only for the webhooks where the user turned on **Send the SMS that
+        arrive**, which is off by default. It is the only event with the text of a message.
+
+        - Only for the SMS that arrive while the API is on. The ones that arrived before are never sent.
+        - The phone does not keep a copy of the text. If the user deletes the SMS before your system receives the
+          event, the event is not sent.
+        - Android discards the SMS of the numbers that the user blocked, so they have no event.
+        - `messageId` and `conversationId` are the ones of `GET /v1/conversations/{id}/messages`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/WebhookId"
+        - $ref: "#/components/parameters/WebhookTimestamp"
+        - $ref: "#/components/parameters/WebhookSignature"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceivedEvent"
+      responses:
+        "200":
+          description: Your system received it.
 components:
   securitySchemes:
     apiKey:
@@ -1186,6 +1211,44 @@ components:
           format: date-time
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
           description: When the last message had a result.
+    ReceivedEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - eventId
+        - messageId
+        - conversationId
+        - from
+        - message
+        - slot
+        - timestamp
+      properties:
+        event:
+          type: string
+          enum:
+            - message.received
+        eventId:
+          type: string
+        messageId:
+          type: string
+        conversationId:
+          type: string
+        from:
+          type: [string, "null"]
+          description: The number or the name of the sender, or `null` if the network did not say it.
+        message:
+          type: string
+          description: The text of the SMS.
+        slot:
+          type: [integer, "null"]
+          minimum: 0
+          description: The SIM that received it, or `null` if the phone does not know it.
+        timestamp:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+          description: When the phone received it.
     Pagination:
       type: object
       additionalProperties: false

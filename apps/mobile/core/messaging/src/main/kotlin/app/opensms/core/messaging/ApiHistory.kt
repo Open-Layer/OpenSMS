@@ -63,7 +63,7 @@ class ApiHistory
             after: Position?,
             limit: Int,
         ): List<ConversationMessage> {
-            val slots = sender.sims().associate { it.subscriptionId to it.slot }
+            val slots = slots()
             return history.messages(filter, after, limit).map { sms ->
                 val text = sms.message.text.orEmpty()
                 ConversationMessage(
@@ -73,6 +73,20 @@ class ApiHistory
                 )
             }
         }
+
+        /**
+         * For the webhooks, which the user allows one by one. It does not need the permission of the history.
+         *
+         * @param smsId the identifier of the message store.
+         * @return the SMS that arrived, or `null` if the user deleted it.
+         */
+        suspend fun received(smsId: Long): ConversationMessage? =
+            history
+                .incoming(
+                    smsId,
+                )?.let { ConversationMessage(it, slots()[it.message.subscriptionId], segments = null) }
+
+        private suspend fun slots(): Map<Int, Int> = sender.sims().associate { it.subscriptionId to it.slot }
 
         suspend fun count(filter: HistoryFilter): Int = history.count(filter)
 
