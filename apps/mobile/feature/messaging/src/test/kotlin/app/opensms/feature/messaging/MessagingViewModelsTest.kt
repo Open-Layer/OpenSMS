@@ -6,8 +6,10 @@ import android.provider.Telephony.Sms
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import app.opensms.core.data.BlockedNumbers
 import app.opensms.core.data.ContactNames
 import app.opensms.core.data.ConversationSims
+import app.opensms.core.data.FakeBlockedList
 import app.opensms.core.data.FakeContacts
 import app.opensms.core.data.FakeMessageStore
 import app.opensms.core.data.MessageSearch
@@ -44,6 +46,8 @@ class MessagingViewModelsTest {
     private val provider = FakeMessageStore.register()
     private val contacts = FakeContacts.register(application)
     private val names = ContactNames(application)
+    private val blockedList = FakeBlockedList.register()
+    private val blocked = BlockedNumbers(application)
     private val messaging = FakeMessaging(application)
     private val messages = messaging.repositories.messages
     private val notifications =
@@ -253,6 +257,92 @@ class MessagingViewModelsTest {
             assertEquals(total, shown.size)
         }
 
+    @Test
+    fun `a number is blocked and unblocked from its conversation`() =
+        runTest {
+            insertSms(ANA, date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+            assertEquals(Blocking(MessageAddress(ANA)), viewModel.state.first { it.number != null })
+
+            assertTrue(viewModel.setBlocked(true))
+            viewModel.state.first { it.blocked }
+            assertEquals(listOf(ANA), blockedList.blocked)
+
+            assertTrue(viewModel.setBlocked(false))
+            viewModel.state.first { !it.blocked }
+            assertEquals(emptyList<String>(), blockedList.blocked)
+        }
+
+    @Test
+    fun `a sender with letters can be blocked too`() =
+        runTest {
+            insertSms("BANK", date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+            viewModel.state.first { it.number != null }
+
+            assertTrue(viewModel.setBlocked(true))
+
+            assertEquals(listOf("BANK"), blockedList.blocked)
+        }
+
+    @Test
+    fun `a user who cannot block numbers does not see the option`() =
+        runTest {
+            blockedList.supported = false
+            insertSms(ANA, date = 1)
+            conversation().state.ready()
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+
+            assertFalse(viewModel.setBlocked(true))
+            assertEquals(Blocking(), viewModel.state.value)
+            assertNull(closing(SettingsViewModel(names, notifications, blocked)).blocked.first())
+        }
+
+    @Test
+    fun `the option is still there if the blocked numbers cannot be read`() =
+        runTest {
+            blockedList.allowed = false
+            insertSms(ANA, date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+
+            assertEquals(Blocking(MessageAddress(ANA)), viewModel.state.first { it.number != null })
+            assertFalse(viewModel.setBlocked(true))
+        }
+
+    @Test
+    fun `the blocked numbers have the names of the contacts`() =
+        runTest {
+            contacts[ANA] = "Ana"
+            val viewModel = closing(BlockedViewModel(blocked, names))
+            viewModel.numbers.launchIn(backgroundScope)
+
+            assertTrue(viewModel.block(ANA))
+            assertTrue(viewModel.block(" $LUIS "))
+            assertFalse(viewModel.block("not a number"))
+
+            val listed = viewModel.numbers.first { it?.size == 2 }
+            assertEquals(listOf(LUIS to null, ANA to "Ana"), listed?.map { it.number.value to it.name })
+
+            assertTrue(viewModel.unblock(MessageAddress(ANA)))
+            assertEquals(listOf(LUIS), viewModel.numbers.first { it?.size == 1 }?.map { it.number.value })
+        }
+
+    @Test
+    fun `the settings say how many numbers are blocked`() =
+        runTest {
+            val viewModel = closing(SettingsViewModel(names, notifications, blocked))
+            viewModel.blocked.launchIn(backgroundScope)
+            assertEquals(0, viewModel.blocked.first { it != null })
+
+            blocked.block(MessageAddress(ANA))
+
+            assertEquals(1, viewModel.blocked.first { it == 1 })
+        }
+
     private fun conversations() =
         closing(
             ConversationsViewModel(
@@ -274,6 +364,8 @@ class MessagingViewModelsTest {
                 notifications,
             ),
         )
+
+    private fun blocking() = closing(ConversationBlockViewModel(1, messages, blocked))
 
     private fun newMessage() = closing(NewMessageViewModel(messages, names, messaging.sender))
 

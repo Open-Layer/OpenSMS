@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,23 +35,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 private class SettingsActions(
     val onNotifications: () -> Unit,
     val onContacts: () -> Unit,
+    val onBlocked: () -> Unit,
     val onLink: (String) -> Unit,
 )
 
 /**
  * @param version the one of the app.
+ * @param onBlocked opens the blocked numbers.
  * @param bar the main one of the app, because this screen is one of its options.
  * @param gateway the settings of the API, which are in another module.
  */
 @Composable
 fun SettingsScreen(
     version: String,
+    onBlocked: () -> Unit,
     modifier: Modifier = Modifier,
     bar: @Composable () -> Unit,
     gateway: @Composable () -> Unit,
 ) {
     val viewModel = hiltViewModel<SettingsViewModel>()
     val access by viewModel.access.collectAsStateWithLifecycle()
+    val blocked by viewModel.blocked.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkAccess() }
     val context = LocalContext.current
     val askForContacts = rememberContactsRequest()
@@ -59,16 +64,19 @@ fun SettingsScreen(
             onNotifications = rememberNotificationsRequest(),
             // Only Android can take the permission away.
             onContacts = { if (access.contacts) context.openAppSettings() else askForContacts() },
+            onBlocked = onBlocked,
             onLink = context::openPage,
         )
-    SettingsLayout(version, access, actions, modifier, bar, gateway)
+    SettingsLayout(version, access, blocked, actions, modifier, bar, gateway)
 }
 
+/** @param blocked how many numbers, or `null` to hide them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsLayout(
     version: String,
     access: Access,
+    blocked: Int?,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
     bar: @Composable () -> Unit,
@@ -94,7 +102,7 @@ private fun SettingsLayout(
         containerColor = background,
     ) { padding ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
-            MessageSettings(access, actions)
+            MessageSettings(access, blocked, actions)
             gateway()
             About(version, actions.onLink)
         }
@@ -104,6 +112,7 @@ private fun SettingsLayout(
 @Composable
 private fun MessageSettings(
     access: Access,
+    blocked: Int?,
     actions: SettingsActions,
 ) {
     val notifications =
@@ -122,6 +131,19 @@ private fun MessageSettings(
             icon = R.drawable.ic_contact,
             onClick = actions.onContacts,
         ) { if (access.contacts) OpensOutside() else Pending(stringResource(R.string.settings_allow)) }
+        if (blocked != null) {
+            Setting(
+                title = stringResource(R.string.blocked_title),
+                detail =
+                    if (blocked == 0) {
+                        stringResource(R.string.settings_blocked_none)
+                    } else {
+                        pluralStringResource(R.plurals.settings_blocked_count, blocked, blocked)
+                    },
+                icon = R.drawable.ic_block,
+                onClick = actions.onBlocked,
+            ) {}
+        }
     }
 }
 
@@ -167,7 +189,8 @@ private fun SettingsScreenPreview() {
         SettingsLayout(
             version = "0.1.0",
             access = Access(notifications = true, contacts = false),
-            actions = SettingsActions(onNotifications = {}, onContacts = {}, onLink = {}),
+            blocked = 2,
+            actions = SettingsActions(onNotifications = {}, onContacts = {}, onBlocked = {}, onLink = {}),
             bar = {},
             gateway = {},
         )

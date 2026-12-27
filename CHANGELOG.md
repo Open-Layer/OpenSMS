@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Blocking numbers, from a conversation and from a list in the settings. It is the list of Android, so the phone app has the same numbers, and their calls do not arrive either.
+
 ## [1.0.0]
 
 ### Added

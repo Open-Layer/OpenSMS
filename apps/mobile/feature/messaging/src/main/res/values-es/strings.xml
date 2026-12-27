@@ -109,6 +109,24 @@
     <string name="new_message_remove">Quitar</string>
     <string name="new_message_unknown">No está entre tus contactos. Escribe un número de teléfono.</string>
     <string name="send_separately">Cada persona recibe su propio mensaje. En total, %1$d SMS.</string>
+    <string name="block">Bloquear</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="block_title">¿Bloquear este número?</string>
+    <string name="block_body">Sus mensajes y sus llamadas no llegarán, y no podrás recuperarlos después. Los mensajes que ya tienes siguen aquí.</string>
+    <string name="block_failed">Android no permitió el cambio.</string>
+    <string name="blocked_notice">Bloqueaste este número. Sus mensajes y sus llamadas no llegan.</string>
+    <string name="blocked_title">Números bloqueados</string>
+    <string name="blocked_explanation">Android descarta los mensajes de estos números y rechaza sus llamadas. La app de teléfono usa la misma lista.</string>
+    <string name="blocked_empty_title">No hay números bloqueados</string>
+    <string name="blocked_empty_body">Bloquea un número desde su conversación, o añádelo aquí. Sus mensajes y sus llamadas no llegarán.</string>
+    <string name="blocked_add">Bloquear un número</string>
+    <string name="blocked_add_number">Número de teléfono</string>
+    <string name="settings_blocked_none">Ninguno</string>
+    <plurals name="settings_blocked_count">
+        <item quantity="one">%d número</item>
+        <item quantity="many">%d números</item>
+        <item quantity="other">%d números</item>
+    </plurals>
     <plurals name="send_parts">
         <item quantity="one">Usa %d SMS</item>
         <item quantity="many">Usa %d SMS</item>

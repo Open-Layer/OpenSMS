@@ -43,6 +43,10 @@ data object Search : NavKey
 @Serializable
 data object Settings : NavKey
 
+/** The numbers that the user blocked. */
+@Serializable
+data object Blocked : NavKey
+
 /** The state of the API. */
 @Serializable
 data object Gateway : NavKey
