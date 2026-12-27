@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.OperationStatus
+import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
@@ -186,6 +187,46 @@ class GatewayDatabaseTest {
                 val operation = checkNotNull(operations.find("op"))
                 assertEquals(listOf("a", "u", null), operation.run { listOf(text, callbackUrl, scheduledAt) })
             }
+        }
+
+    @Test
+    fun `the events that wait are still there after adding the messages that arrive`() =
+        runTest {
+            create(version = 7) {
+                execSQL("INSERT INTO webhooks VALUES ('whk', 'https://example.com', 'secret', 'SENT', 1, 1, 1)")
+                execSQL(
+                    "INSERT INTO webhook_deliveries (webhookId, eventId, event, operationId, changeId, createdAt, " +
+                        "attempts, nextAttemptAt, updatedAt) VALUES ('whk', 'evt', 'SENT', 'op', 3, 5, 1, 9, 6)",
+                )
+            }
+
+            val database = DatabaseModule.open(application, NAME)
+
+            val delivery =
+                database
+                    .deliveries()
+                    .list(9)
+                    .first()
+                    .single()
+            assertEquals(
+                listOf("whk", "evt", WebhookEvent.SENT, "op", 3L, null, 5L, 1, 9L, 6L),
+                delivery.run {
+                    listOf(
+                        webhookId,
+                        eventId,
+                        event,
+                        operationId,
+                        changeId,
+                        smsId,
+                        createdAt,
+                        attempts,
+                        nextAttemptAt,
+                        updatedAt,
+                    )
+                },
+            )
+            database.deliveries().addIncoming(smsId = 7, time = 20, eventId = "evt_in")
+            database.close()
         }
 
     private fun file(name: String) = application.getSharedPreferences(name, Context.MODE_PRIVATE)

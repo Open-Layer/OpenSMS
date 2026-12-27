@@ -68,4 +68,6 @@ private fun DeliveryProblem.explanation(): Int =
         DeliveryProblem.NOT_LOCAL -> R.string.gateway_problem_not_local
         DeliveryProblem.REJECTED -> R.string.gateway_problem_rejected
         DeliveryProblem.NO_SECRET -> R.string.gateway_problem_secret
+        DeliveryProblem.MESSAGE_DELETED -> R.string.gateway_problem_deleted
+        DeliveryProblem.STORE_FAILED -> R.string.gateway_problem_store
     }

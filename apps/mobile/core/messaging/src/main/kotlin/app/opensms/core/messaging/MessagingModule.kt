@@ -7,6 +7,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.Multibinds
 import java.time.Clock
 
 @Module
@@ -20,6 +21,10 @@ internal interface MessagingModule {
 
     @Binds
     fun simBalancer(balancer: RoundRobin): SimBalancer
+
+    /** The other modules add the ones that they need. */
+    @Multibinds
+    fun incomingMessageListeners(): Set<IncomingMessageListener>
 
     companion object {
         @Provides

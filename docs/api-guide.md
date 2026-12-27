@@ -192,7 +192,34 @@ The address must use `https://` with a valid certificate. In your local network,
 - Answer with a status from `200` to `299` in less than 10 seconds, and do the slow work later.
 - If your system does not answer, the phone tries again for 24 hours. **Settings > Notices to your systems > Log of notices** shows what each system received in the last 7 days, or fewer if you keep the activity for less time.
 - An event can arrive more than once: ignore an `eventId` that you already have. They can also arrive in another order: `timestamp` says when each one happened.
-- The events never have the text of the message.
+- These events never have the text of the message.
+
+### Receive the SMS that arrive
+
+A webhook can also receive each SMS that arrives at the phone, for example the answers of your customers. It is off by default, because it sends private messages and verification codes out of the phone.
+
+1. In **Settings > Notices to your systems**, edit the webhook and turn on **Send the SMS that arrive**.
+2. Read what the phone says, and touch **Allow**.
+
+```json
+{
+  "event": "message.received",
+  "eventId": "evt_019be2a14b6a7c1f8d2e3f4a5b6c7d8e",
+  "messageId": "sms-128",
+  "conversationId": "7",
+  "from": "+15555550100",
+  "message": "Thanks, I will pick it up today",
+  "slot": 0,
+  "timestamp": "2026-01-31T18:05:00.000Z"
+}
+```
+
+- It is the only event with the text of a message. Use `https://`: with `http://`, someone on the same network can read it.
+- Only the SMS that arrive while the API is on. The ones that arrived before are never sent.
+- The phone does not keep a copy of the text. If you delete an SMS before your system receives its event, the event is not sent.
+- The SMS of the numbers that you blocked do not arrive, so they have no event.
+- `messageId` and `conversationId` are the ones of the history, if you allowed it.
+- `slot` is `null` if the phone does not know which SIM received it.
 
 ### Choose the address in each request
 
