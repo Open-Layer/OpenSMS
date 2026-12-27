@@ -3,8 +3,10 @@ package app.opensms.feature.gateway
 import android.util.Base64
 import app.opensms.core.data.AuditLog
 import app.opensms.core.data.WebAddress
+import app.opensms.core.data.WebhookOutbox
 import app.opensms.core.data.WebhookRecord
 import app.opensms.core.data.WebhookStore
+import app.opensms.core.data.chosen
 import app.opensms.core.data.toText
 import app.opensms.core.messaging.Identifier
 import app.opensms.core.model.AuditAction
@@ -32,6 +34,7 @@ internal class Webhooks
     @Inject
     constructor(
         private val store: WebhookStore,
+        private val outbox: WebhookOutbox,
         private val box: SecretBox,
         private val audit: AuditLog,
         private val clock: Clock,
@@ -55,6 +58,7 @@ internal class Webhooks
                 )
             store.save(webhook)
             log(AuditAction.WEBHOOK_CREATED, webhook)
+            logForwarding(previous = null, webhook)
             return secret
         }
 
@@ -80,6 +84,7 @@ internal class Webhooks
             val webhook = store.find(id) ?: return
             store.delete(id)
             log(AuditAction.WEBHOOK_DELETED, webhook)
+            logForwarding(webhook, new = null)
         }
 
         private suspend fun change(
@@ -91,6 +96,20 @@ internal class Webhooks
             if (webhook == previous) return
             store.save(webhook)
             log(AuditAction.WEBHOOK_CHANGED, webhook)
+            logForwarding(previous, webhook)
+        }
+
+        /** The messages that arrive are private, so the log says apart when a system starts or stops receiving them. */
+        private suspend fun logForwarding(
+            previous: WebhookRecord?,
+            new: WebhookRecord?,
+        ) {
+            val before = previous?.forwards == true
+            val after = new?.forwards == true
+            if (before == after) return
+            // Also the ones that wait. If the webhook was deleted, they are already gone.
+            if (!after && new != null) outbox.forgetIncoming(new.id)
+            log(if (after) AuditAction.FORWARDING_ON else AuditAction.FORWARDING_OFF, checkNotNull(new ?: previous))
         }
 
         /** Without the path, because it can have a password. */
@@ -108,6 +127,9 @@ internal class Webhooks
             const val BYTES = 32
         }
     }
+
+/** Whether the system receives the SMS that arrive. */
+internal val WebhookRecord.forwards: Boolean get() = enabled && WebhookEvent.RECEIVED in chosen
 
 /**
  * The signature of Standard Webhooks, so that the systems can use one of its libraries.

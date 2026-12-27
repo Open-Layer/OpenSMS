@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The event `message.received`: a webhook can receive each SMS that arrives, with its sender and its text. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
+
 ## [1.0.0]
 
 ### Added

@@ -71,8 +71,8 @@ private fun Form(
 ) {
     val url = rememberTextFieldState(webhook?.url ?: "https://")
     var always by rememberSaveable { mutableStateOf(webhook?.always ?: true) }
-    // As text, so that it is still there after a rotation.
-    var events by rememberSaveable { mutableStateOf(webhook?.events ?: WebhookEvent.entries.toSet().toText()) }
+    // As text, so that it is still there after a rotation. The messages that arrive are never on at first.
+    var events by rememberSaveable { mutableStateOf(webhook?.events ?: OUTGOING.toText()) }
     val draft = WebhookDraft(url.text.toString().trim(), namesToEvents(events), always)
     val problem = problemOf(draft.url)
     Message(stringResource(R.string.gateway_webhook_privacy))
@@ -96,7 +96,7 @@ private fun Form(
         )
     }
     Group(stringResource(R.string.gateway_webhook_events)) {
-        WebhookEvent.entries.forEach { event ->
+        OUTGOING.forEach { event ->
             SwitchOption(
                 title = stringResource(event.title()),
                 detail = event.code,
@@ -105,12 +105,50 @@ private fun Form(
             )
         }
     }
+    IncomingOption(
+        url = draft.url,
+        checked = WebhookEvent.RECEIVED in draft.events,
+        onChange = { on ->
+            events = (if (on) draft.events + WebhookEvent.RECEIVED else draft.events - WebhookEvent.RECEIVED).toText()
+        },
+    )
     if (draft.events.isEmpty()) Message(stringResource(R.string.gateway_webhook_no_events), error = true)
     Button(
         onClick = { onSave(draft) },
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         enabled = problem == null && draft.events.isNotEmpty(),
     ) { Text(stringResource(R.string.gateway_save)) }
+}
+
+/**
+ * Apart from the other notices, and it asks first: it is the only one that sends private messages out of the phone.
+ * See docs/adr/0033-functions-after-v1.md.
+ */
+@Composable
+private fun IncomingOption(
+    url: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    var accepting by rememberSaveable { mutableStateOf(false) }
+    Group(stringResource(R.string.gateway_webhook_incoming)) {
+        SwitchOption(
+            title = stringResource(R.string.gateway_webhook_incoming_send),
+            detail = WebhookEvent.RECEIVED.code,
+            checked = checked,
+            onChange = { on -> if (on) accepting = true else onChange(false) },
+        )
+    }
+    Message(stringResource(R.string.gateway_webhook_incoming_detail))
+    if (accepting) {
+        ConfirmDialog(
+            title = stringResource(R.string.gateway_forward_title),
+            text = stringResource(R.string.gateway_forward_detail, WebAddress.parse(url)?.host ?: url),
+            action = stringResource(R.string.gateway_forward_allow),
+            onConfirm = { onChange(true) },
+            onDismiss = { accepting = false },
+        )
+    }
 }
 
 private fun namesToEvents(names: String): Set<WebhookEvent> =
@@ -137,6 +175,10 @@ internal fun WebhookEvent.title(): Int =
         WebhookEvent.REJECTED -> R.string.gateway_status_rejected
         WebhookEvent.CANCELED -> R.string.gateway_status_canceled
         WebhookEvent.COMPLETED -> R.string.gateway_event_completed
+        WebhookEvent.RECEIVED -> R.string.gateway_event_received
     }
+
+/** The events of the messages that the API sends. */
+private val OUTGOING = WebhookEvent.entries.filter { it.outgoing }.toSet()
 
 private val SCHEMES = setOf("", "https://", "http://")

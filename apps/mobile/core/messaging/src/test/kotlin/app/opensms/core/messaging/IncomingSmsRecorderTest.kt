@@ -40,14 +40,26 @@ class IncomingSmsRecorderTest {
             assertEquals(emptyList<Long>(), announced)
         }
 
-    private fun recorder(result: (Int) -> Long?) =
-        IncomingSmsRecorder(
-            save = { result(++calls) },
-            listener =
+    @Test
+    fun `a listener that fails does not hide the message from the others`() =
+        runTest {
+            val broken =
                 object : IncomingMessageListener {
-                    override suspend fun onStored(smsId: Long) {
-                        announced += smsId
-                    }
-                },
-        )
+                    override suspend fun onStored(smsId: Long) = error("no database")
+                }
+
+            IncomingSmsRecorder(save = { 7 }, listeners = linkedSetOf(broken, listener)).onSms(sms)
+
+            assertEquals(listOf(7L), announced)
+        }
+
+    private val listener =
+        object : IncomingMessageListener {
+            override suspend fun onStored(smsId: Long) {
+                announced += smsId
+            }
+        }
+
+    private fun recorder(result: (Int) -> Long?) =
+        IncomingSmsRecorder(save = { result(++calls) }, listeners = setOf(listener))
 }
