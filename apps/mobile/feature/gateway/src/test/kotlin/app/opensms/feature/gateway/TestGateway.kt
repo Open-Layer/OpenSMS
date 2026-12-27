@@ -12,7 +12,7 @@ internal class TestGateway(
     val messaging = FakeMessaging(application, clock = clock)
     val repositories = messaging.repositories
     val keys = ApiKeys(repositories.keys, repositories.audit, clock)
-    val webhooks = Webhooks(repositories.webhooks, TestBox, repositories.audit, clock)
+    val webhooks = Webhooks(repositories.webhooks, repositories.outbox, TestBox, repositories.audit, clock)
     val settings = newSettings()
     val firebase = FirebaseSettings(repositories.settings, repositories.audit, clock)
     val api =
@@ -20,6 +20,7 @@ internal class TestGateway(
             GatewayAccess(keys, RequestLimit(clock), FailedAttempts(clock), repositories.audit, clock),
             PhoneApi(application, messaging.api, repositories.operations),
             MessagesApi(messaging.api, repositories.operations),
+            AttachmentsApi(messaging.files, repositories.operations, settings),
             HistoryApi(messaging.history, settings),
         )
 

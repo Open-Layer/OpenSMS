@@ -1,7 +1,8 @@
 package app.opensms.core.model
 
 /**
- * Something that a webhook can notify. See docs/adr/0023-webhooks-of-the-messages.md.
+ * Something that a webhook can notify. See docs/adr/0023-webhooks-of-the-messages.md, and
+ * docs/adr/0033-functions-after-v1.md for the messages that arrive.
  *
  * @property code it never changes, because the systems of the user depend on it.
  */
@@ -21,7 +22,13 @@ enum class WebhookEvent(
 
     /** All the messages of a request have a result. */
     COMPLETED("operation.completed"),
+
+    /** An SMS arrived. It is the only event with the text of a message, so each webhook has to ask for it apart. */
+    RECEIVED("message.received"),
     ;
+
+    /** Whether it is about a message that the API sent, or about its request. */
+    val outgoing: Boolean get() = this != RECEIVED
 
     companion object {
         /** @return `null` if the message still waits, so there is nothing to notify. */

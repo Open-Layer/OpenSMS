@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where Android writes a downloaded MMS, and reads what the phone answers to the carrier. -->
+<paths>
+    <cache-path
+        name="mms"
+        path="mms/" />
+</paths>

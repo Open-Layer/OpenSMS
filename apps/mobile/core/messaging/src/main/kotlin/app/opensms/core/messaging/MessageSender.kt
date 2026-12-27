@@ -19,9 +19,10 @@ class MessageSender
         private val messages: MessageRepository,
         private val simCards: SimCards,
         private val transport: MessageTransport,
+        private val mms: MmsOutbox,
     ) {
         /** Whether this build only pretends to send. The user must know it. */
-        val simulated: Boolean get() = !transport.sendsRealMessages
+        val simulated: Boolean get() = !transport.sendsRealMessages || mms.simulated
 
         /** The SIMs that can send now. */
         fun sims(): List<SimCard> = simCards.active()
@@ -52,7 +53,9 @@ class MessageSender
         ): Boolean = queue.enqueue(recipient, text, sim ?: defaultSim()) != null
 
         /**
-         * Replaces a failed message with a new one. Only the user can decide it: the first one could have arrived.
+         * Sends a failed message again. Only the user can decide it: the first one could have arrived.
+         *
+         * An SMS is replaced with a new one. An MMS is the same message, so that its files are not copied.
          *
          * @return whether it was accepted. If not, the failed message is still there.
          */
@@ -60,7 +63,8 @@ class MessageSender
             id: MessageId,
             sim: SimCard?,
         ): Boolean {
-            val (recipient, text) = outgoing.read(id.value).takeIf { id.type == MessageId.Type.SMS } ?: return false
-            return send(recipient, text, sim).also { if (it) messages.delete(id) }
+            if (id.type == MessageId.Type.MMS) return mms.sendAgain(id.value, sim?.subscriptionId)
+            val stored = outgoing.read(id.value)
+            return stored != null && send(stored.first, stored.second, sim).also { if (it) messages.delete(id) }
         }
     }

@@ -43,6 +43,21 @@ class TestClient(
             parse(socket.getInputStream().readBytes().decodeToString())
         }
 
+    /** Loses the connection before the end of the body. */
+    fun sendAndHangUp(
+        path: String,
+        headers: Map<String, String>,
+        body: String,
+    ) = Socket(LOCALHOST, port).use { socket ->
+        val all = headers + mapOf("Host" to "127.0.0.1:$port", "Content-Length" to (body.length + 1_000).toString())
+        val head = all.map { (name, value) -> "$name: $value\r\n" }.joinToString("")
+        socket.soTimeout = TIMEOUT
+        socket.getOutputStream().write("POST $path HTTP/1.1\r\n$head\r\n$body".toByteArray())
+        socket.shutdownOutput()
+        // Until the server ends with it.
+        socket.getInputStream().readBytes()
+    }
+
     private fun parse(answer: String): Answer {
         val lines = answer.substringBefore("\r\n\r\n").split("\r\n")
         return Answer(

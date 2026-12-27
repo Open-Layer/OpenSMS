@@ -9,8 +9,10 @@ import android.provider.Telephony.Sms
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.model.FailureReason
+import app.opensms.core.model.MessageId
 import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.OperationStatus
+import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
@@ -58,7 +60,13 @@ class GatewayDatabaseTest {
             }
 
             open { messages, operations ->
-                OutgoingRepository(messages, operations, SmsStore(application)).completeOld()
+                OutgoingRepository(
+                    messages,
+                    operations,
+                    SmsStore(application),
+                    MmsStore(application),
+                    WaitingFiles(application),
+                ).completeOld()
 
                 val sent = checkNotNull(operations.message("sent"))
                 assertEquals("+15555550101" to "hello", sent.record.number to sent.text)
@@ -186,6 +194,80 @@ class GatewayDatabaseTest {
                 val operation = checkNotNull(operations.find("op"))
                 assertEquals(listOf("a", "u", null), operation.run { listOf(text, callbackUrl, scheduledAt) })
             }
+        }
+
+    @Test
+    fun `the events that wait are still there after adding the messages that arrive`() =
+        runTest {
+            create(version = 7) {
+                execSQL("INSERT INTO webhooks VALUES ('whk', 'https://example.com', 'secret', 'SENT', 1, 1, 1)")
+                execSQL(
+                    "INSERT INTO webhook_deliveries (webhookId, eventId, event, operationId, changeId, createdAt, " +
+                        "attempts, nextAttemptAt, updatedAt) VALUES ('whk', 'evt', 'SENT', 'op', 3, 5, 1, 9, 6)",
+                )
+            }
+
+            val database = DatabaseModule.open(application, NAME)
+
+            val delivery =
+                database
+                    .deliveries()
+                    .list(9)
+                    .first()
+                    .single()
+            assertEquals(
+                listOf("whk", "evt", WebhookEvent.SENT, "op", 3L, null, 5L, 1, 9L, 6L),
+                delivery.run {
+                    listOf(
+                        webhookId,
+                        eventId,
+                        event,
+                        operationId,
+                        changeId,
+                        smsId,
+                        createdAt,
+                        attempts,
+                        nextAttemptAt,
+                        updatedAt,
+                    )
+                },
+            )
+            database.deliveries().addIncoming(MessageId(MessageId.Type.SMS, 7), time = 20, eventId = "evt_in")
+            database.close()
+        }
+
+    @Test
+    fun `the messages are still there after adding the MMS`() =
+        runTest {
+            create(version = 8) {
+                execSQL("INSERT INTO operations (id, text, client, createdAt) VALUES ('op', 'hello', 'x', 1)")
+                execSQL(
+                    "INSERT INTO messages (id, operationId, number, smsId, status, segments, attempt, oldAttempts, " +
+                        "bulk, createdAt, nextAttemptAt, updatedAt, stored) " +
+                        "VALUES ('msg', 'op', '+15555550101', 7, 'SENT', 1, 1, 0, 0, 1, 1, 2, 1)",
+                )
+                execSQL("INSERT INTO message_events (messageId, status, createdAt) VALUES ('msg', 'SENT', 2)")
+                execSQL("INSERT INTO webhooks VALUES ('whk', 'https://example.com', 'secret', 'RECEIVED', 1, 1, 1)")
+                execSQL(
+                    "INSERT INTO webhook_deliveries (webhookId, eventId, event, smsId, createdAt, attempts, " +
+                        "nextAttemptAt, updatedAt) VALUES ('whk', 'evt', 'RECEIVED', 3, 5, 1, 9, 6)",
+                )
+            }
+
+            val database = DatabaseModule.open(application, NAME)
+
+            val message = checkNotNull(database.messages().find("msg"))
+            assertEquals(
+                listOf("op", 7L, null, MessageStatus.SENT),
+                message.run { listOf(operationId, smsId, mmsId, status) },
+            )
+            assertEquals(1L, database.operations().changes().first())
+            val delivery = checkNotNull(database.deliveries().next("whk", time = 9)).record
+            assertEquals(listOf(3L, null), delivery.run { listOf(smsId, mmsId) })
+            val file = AttachmentRecord("op", 1, "image/jpeg", "photo.jpg", 9)
+            database.operations().insertAttachments(listOf(file))
+            assertEquals(listOf(file), database.operations().attachments(listOf("op")))
+            database.close()
         }
 
     private fun file(name: String) = application.getSharedPreferences(name, Context.MODE_PRIVATE)

@@ -8,7 +8,7 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
   description: |
-    Send SMS through an Android phone that runs OpenSMS, from the same local network.
+    Send SMS and MMS through an Android phone that runs OpenSMS, from the same local network.
 
     The API is off by default. In OpenSMS, the API tab shows its address, and Settings has its keys.
 
@@ -108,7 +108,7 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: sendMessages
-      summary: Send an SMS to one or many people
+      summary: Send an SMS or an MMS to one or many people
       description: |
         The phone stores the request and answers. `202` means that it accepted the messages, not that they were sent:
         read the
@@ -125,20 +125,29 @@ paths:
 
         A long text is sent in several parts, and the carrier charges each one.
 
+        To send an MMS, use `multipart/form-data`: one part `message` with the same JSON object, where the text is
+        optional, and one or more files. Each person receives their own message, never one of a group.
+
+        - The files can be photos, videos, sounds and contacts. Each part needs its `Content-Type`.
+        - Every photo is sent as a JPEG, without the place and the other data that the camera wrote in it. The phone
+          makes it smaller, so that it fits in what the carrier accepts, which is usually between 300 KiB and 1 MiB for
+          the whole message. If the files do not fit, nothing is accepted.
+        - The phone never downloads a file from an address.
+
         There is no limit of messages. The carrier can have its own one, or block the line if it sends too many.
       parameters:
         - name: Idempotency-Key
           in: header
           description: |
-            Identifies the request for 24 hours. Another request with the same key and the same content returns the
-            first operation and does not send anything.
+            Identifies the request for 24 hours. Another request with the same key and the same content, also of the
+            files, returns the first operation and does not send anything.
           schema:
             type: string
             pattern: "^[!-~]{1,255}$"
           example: order-1024-confirmation
       requestBody:
         required: true
-        description: Up to 1 MiB, in UTF-8.
+        description: The JSON object can have up to 1 MiB, in UTF-8. With files, the whole body can have up to 20 MiB.
         content:
           application/json:
             schema:
@@ -155,6 +164,26 @@ paths:
                   to: ["+15555550100", "+15555550101", "+15555550102"]
                   message: Tomorrow we open at 9
                   reference: notice-12
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message, files]
+              properties:
+                message:
+                  $ref: "#/components/schemas/NewMms"
+                files:
+                  type: array
+                  minItems: 1
+                  description: The files, in the order of the message. Their parts can have any name.
+                  items:
+                    type: string
+                    format: binary
+            encoding:
+              message:
+                contentType: application/json
+              files:
+                contentType: image/*, video/*, audio/*, text/x-vcard
       responses:
         "202":
           description: The phone accepted the request.
@@ -168,7 +197,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/Receipt"
         "400":
-          description: "`invalid_json` or `invalid_idempotency_key`."
+          description: |
+            `invalid_json` or `invalid_idempotency_key`. `invalid_multipart`: also when a part of the body did not
+            arrive, or when it took more than three minutes.
           content:
             application/problem+json:
               schema:
@@ -184,7 +215,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "415":
-          description: "`unsupported_media_type`: the body must be `application/json`."
+          description: |
+            `unsupported_media_type`: the body must be `application/json`, or `multipart/form-data` with files.
           content:
             application/problem+json:
               schema:
@@ -194,7 +226,8 @@ paths:
             The phone did not accept the request: `unknown_field`, `invalid_recipient`, `no_valid_recipient`,
             `invalid_message`, `message_too_long`, `invalid_slot`, `invalid_reference`, `invalid_callback`,
             `callback_not_allowed`, `invalid_date`, `sim_not_available`, `sim_disabled`, `emergency_number`,
-            `destination_not_allowed` or `idempotency_key_reused`.
+            `destination_not_allowed`, `idempotency_key_reused`, `invalid_attachment`, `attachment_not_supported` or
+            `attachments_too_large`.
           content:
             application/problem+json:
               schema:
@@ -228,6 +261,50 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           description: "`message_not_found`: it does not exist, or it was not sent through the API."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/messages/{id}/attachments/{attachmentId}:
+    get:
+      operationId: getAttachment
+      summary: Download a file of an MMS
+      description: |
+        A file of a message that was sent through the API, as the phone sent it.
+
+        Also the files of the other MMS of the phone, with the `messageId` of `GET /v1/conversations/{id}/messages`. For
+        these ones it answers `403` until the user allows to read the history, on the phone.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+        - name: attachmentId
+          in: path
+          required: true
+          description: The one of `attachments` in the message.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file.
+          headers:
+            Content-Disposition:
+              description: The name of the file, only with basic letters.
+              schema:
+                type: string
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: |
+            `message_not_found`: it does not exist, or it is of a group. `attachment_not_found`: the message does not
+            have that file, or the phone does not keep it anymore.
           content:
             application/problem+json:
               schema:
@@ -453,9 +530,10 @@ paths:
   /v1/conversations/{id}/messages:
     get:
       operationId: listConversationMessages
-      summary: Read the SMS of a conversation
+      summary: Read the messages of a conversation
       description: |
-        All its SMS, also the received ones, from the newest to the oldest. The MMS are not included.
+        All its SMS and MMS, also the received ones, from the newest to the oldest. An MMS that the phone has not
+        downloaded yet is not included.
 
         It answers `403` until the user allows to read the history, on the phone.
       parameters:
@@ -556,6 +634,35 @@ webhooks:
           application/json:
             schema:
               $ref: "#/components/schemas/OperationEvent"
+      responses:
+        "200":
+          description: Your system received it.
+  received:
+    post:
+      summary: An SMS or an MMS arrived
+      description: |
+        As the events of the messages, but only for the webhooks where the user turned on **Send the messages that
+        arrive**, which is off by default. It is the only event with the text of a message.
+
+        - Only for the messages that arrive while the API is on. The ones that arrived before are never sent.
+        - An MMS has its event when the phone has downloaded it. The event has the type and the size of each file, but
+          never the files: `GET /v1/messages/{id}/attachments/{attachmentId}` has them, if the user allowed the
+          history.
+        - The messages of the groups have no event.
+        - The phone does not keep a copy of the text. If the user deletes the message before your system receives the
+          event, the event is not sent.
+        - Android discards the messages of the numbers that the user blocked, so they have no event.
+        - `messageId` and `conversationId` are the ones of `GET /v1/conversations/{id}/messages`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/WebhookId"
+        - $ref: "#/components/parameters/WebhookTimestamp"
+        - $ref: "#/components/parameters/WebhookSignature"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceivedEvent"
       responses:
         "200":
           description: Your system received it.
@@ -843,6 +950,25 @@ components:
 
             The phone never sends them before. It can send them later if the API is off, the SIM is not ready, or Android
             saves battery.
+    NewMms:
+      description: As `NewMessages`, for a request with files.
+      type: object
+      additionalProperties: false
+      required: [to]
+      properties:
+        to:
+          $ref: "#/components/schemas/NewMessages/properties/to"
+        message:
+          type: [string, "null"]
+          description: The text that goes with the files, if any.
+        slot:
+          $ref: "#/components/schemas/NewMessages/properties/slot"
+        reference:
+          $ref: "#/components/schemas/NewMessages/properties/reference"
+        callbackUrl:
+          $ref: "#/components/schemas/NewMessages/properties/callbackUrl"
+        scheduledAt:
+          $ref: "#/components/schemas/NewMessages/properties/scheduledAt"
     OperationStatus:
       type: string
       enum:
@@ -1033,6 +1159,7 @@ components:
         - operationId
         - to
         - message
+        - attachments
         - slot
         - status
         - segments
@@ -1054,7 +1181,14 @@ components:
             message from the phone.
         message:
           type: [string, "null"]
-          description: "`null` if the user deleted the message from the phone."
+          description: |
+            `null` if the user deleted the message from the phone. It is empty if the message only has files.
+        attachments:
+          type: array
+          description: |
+            The files of an MMS, as the phone sends them. It is empty if it is an SMS, or if the user deleted the message.
+          items:
+            $ref: "#/components/schemas/Attachment"
         slot:
           type: [integer, "null"]
           minimum: 0
@@ -1064,7 +1198,7 @@ components:
         segments:
           type: integer
           minimum: 1
-          description: How many SMS the text uses. The carrier charges each one.
+          description: How many SMS the text uses. The carrier charges each one. An MMS is one message.
         attempts:
           type: integer
           minimum: 0
@@ -1186,6 +1320,50 @@ components:
           format: date-time
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
           description: When the last message had a result.
+    ReceivedEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - eventId
+        - messageId
+        - conversationId
+        - from
+        - message
+        - attachments
+        - slot
+        - timestamp
+      properties:
+        event:
+          type: string
+          enum:
+            - message.received
+        eventId:
+          type: string
+        messageId:
+          type: string
+        conversationId:
+          type: string
+        from:
+          type: [string, "null"]
+          description: The number or the name of the sender, or `null` if the network did not say it.
+        message:
+          type: string
+          description: The text, or an empty one if the message only has files.
+        attachments:
+          type: array
+          description: The files of an MMS, without their content. It is empty if it is an SMS.
+          items:
+            $ref: "#/components/schemas/Attachment"
+        slot:
+          type: [integer, "null"]
+          minimum: 0
+          description: The SIM that received it, or `null` if the phone does not know it.
+        timestamp:
+          type: string
+          format: date-time
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+          description: When the phone received it.
     Pagination:
       type: object
       additionalProperties: false
@@ -1279,6 +1457,28 @@ components:
             $ref: "#/components/schemas/Conversation"
         pagination:
           $ref: "#/components/schemas/Pagination"
+    Attachment:
+      type: object
+      additionalProperties: false
+      required:
+        - attachmentId
+        - type
+        - name
+        - size
+      properties:
+        attachmentId:
+          type: string
+          description: To download it with `GET /v1/messages/{id}/attachments/{attachmentId}`.
+        type:
+          type: string
+          description: Its MIME type, such as `image/jpeg`.
+        name:
+          type: [string, "null"]
+          description: The name of the file, or `null` if whoever sent it did not say it.
+        size:
+          type: [integer, "null"]
+          minimum: 0
+          description: In bytes, or `null` if the phone cannot read the file.
     ConversationMessage:
       type: object
       additionalProperties: false
@@ -1290,6 +1490,7 @@ components:
         - from
         - to
         - message
+        - attachments
         - slot
         - segments
         - errorCode
@@ -1326,13 +1527,19 @@ components:
           description: Who receives an outgoing message. `null` if it is incoming.
         message:
           type: string
+          description: The text, or an empty one if the message only has files.
+        attachments:
+          type: array
+          description: The files of an MMS. It is empty if it is an SMS.
+          items:
+            $ref: "#/components/schemas/Attachment"
         slot:
           type: [integer, "null"]
           minimum: 0
         segments:
           type: [integer, "null"]
           minimum: 1
-          description: "`null` if it is an incoming message."
+          description: "`null` if it is an incoming message. An MMS is one message."
         errorCode:
           $ref: "#/components/schemas/ErrorCode"
         date:
@@ -1420,6 +1627,9 @@ components:
           type: string
           enum:
             - address_not_allowed
+            - attachment_not_found
+            - attachment_not_supported
+            - attachments_too_large
             - callback_not_allowed
             - conversation_not_found
             - destination_not_allowed
@@ -1428,11 +1638,13 @@ components:
             - host_not_allowed
             - idempotency_key_reused
             - internal_error
+            - invalid_attachment
             - invalid_callback
             - invalid_date
             - invalid_idempotency_key
             - invalid_json
             - invalid_message
+            - invalid_multipart
             - invalid_parameter
             - invalid_recipient
             - invalid_reference

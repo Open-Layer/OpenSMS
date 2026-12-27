@@ -12,7 +12,10 @@ import app.opensms.core.data.ContactNames
 import app.opensms.core.data.MessageRepository
 import app.opensms.core.messaging.IncomingMessageListener
 import app.opensms.core.messaging.MessageSender
+import app.opensms.core.messaging.MmsSender
+import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsDownload
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -30,6 +33,7 @@ internal class MessageNotifications
         private val messages: MessageRepository,
         private val contacts: ContactNames,
         private val sender: MessageSender,
+        private val mms: MmsSender,
     ) : IncomingMessageListener {
         private val manager = context.getSystemService(NotificationManager::class.java)
         private val actions = NotificationActions(context)
@@ -64,6 +68,12 @@ internal class MessageNotifications
                 if (conversationId != null && conversationId != visible) mutex.withLock { show(conversationId) }
             }
 
+        override suspend fun onMmsStored(mmsId: Long) =
+            guarded {
+                val conversationId = messages.conversationOfMms(mmsId)
+                if (conversationId != null && conversationId != visible) mutex.withLock { show(conversationId) }
+            }
+
         /** Removes the notification of a conversation that was read or deleted. */
         suspend fun clear(conversationId: Long) = mutex.withLock { manager.cancel(tag(conversationId), ID) }
 
@@ -94,22 +104,42 @@ internal class MessageNotifications
         }
 
         private suspend fun show(conversationId: Long) {
-            val unseen = messages.unseen(conversationId, MessagingStyle.MAXIMUM_RETAINED_MESSAGES)
+            // An MMS that is still downloading has nothing to say yet.
+            val unseen =
+                messages
+                    .unseen(conversationId, MessagingStyle.MAXIMUM_RETAINED_MESSAGES)
+                    .filter { it.download != MmsDownload.DOWNLOADING }
             // The user could have read them in the meantime.
             if (unseen.isEmpty()) return
             val conversation = messages.conversation(conversationId).first()
-            val person = person(conversation?.recipients?.singleOrNull())
+            // In a group, each message says who wrote it.
+            val writers = unseen.map { it.sender ?: conversation?.recipients?.singleOrNull() }
+            val people = writers.distinct().associateWith { person(it) }
             val style = MessagingStyle(Person.Builder().setName(context.getString(R.string.notification_you)).build())
-            unseen.reversed().forEach { style.addMessage(it.text, it.date, person) }
-            post(conversationId, style, canReply = conversation?.recipient != null)
+            unseen.zip(writers).reversed().forEach { (message, writer) ->
+                style.addMessage(message.summary(), message.date, people[writer])
+            }
+            if (conversation?.isGroup == true) {
+                contacts.load(conversation.recipients)
+                style.setGroupConversation(true).setConversationTitle(conversation.withNames(contacts).title)
+            }
+            post(conversationId, style, canReply = conversation?.writable?.isNotEmpty() == true)
         }
+
+        /** What a notification says of a message. Android cannot show the pictures of the message store there. */
+        private fun Message.summary(): String = text ?: context.getString(kind())
 
         private suspend fun send(
             conversationId: Long,
             text: String,
         ): Boolean {
-            val recipient = messages.conversation(conversationId).first()?.recipient
-            if (recipient == null || text.isBlank()) return false
+            val recipients =
+                messages
+                    .conversation(conversationId)
+                    .first()
+                    ?.writable
+                    .orEmpty()
+            if (recipients.isEmpty() || text.isBlank()) return false
             val received =
                 messages
                     .messages(conversationId, RECENT)
@@ -117,7 +147,12 @@ internal class MessageNotifications
                     .find { it.incoming }
                     ?.subscriptionId
             // The user cannot choose the SIM here, so the answer uses the one that received the message.
-            return sender.send(recipient, text, sender.sims().find { it.subscriptionId == received })
+            val sim = sender.sims().find { it.subscriptionId == received }
+            return if (recipients.size > 1) {
+                mms.send(recipients, text, attachments = emptyList(), sim)
+            } else {
+                sender.send(recipients.single(), text, sim)
+            }
         }
 
         private fun showReply(

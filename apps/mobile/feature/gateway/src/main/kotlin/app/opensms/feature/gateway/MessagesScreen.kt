@@ -106,7 +106,9 @@ fun MessageScreen(
     }
 }
 
-private val ApiMessage.canBeRetried: Boolean get() = record.status.retryable && record.number != null
+/** The phone only keeps the files of an MMS that failed if they are in the message store. */
+private val ApiMessage.canBeRetried: Boolean get() =
+    record.status.retryable && record.number != null && (attachments.isEmpty() || record.mmsId != null)
 
 /** Only one of them is possible at the same time. */
 @Composable
@@ -141,7 +143,7 @@ private fun MessageDetails(message: ApiMessage) {
     SelectionContainer {
         Details {
             Text(
-                message.text ?: deleted,
+                message.text?.ifEmpty { stringResource(R.string.gateway_only_files) } ?: deleted,
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -149,7 +151,11 @@ private fun MessageDetails(message: ApiMessage) {
             Detail(R.string.gateway_status, stringResource(record.status.title()))
             record.failure?.let { Detail(R.string.gateway_reason, stringResource(it.explanation())) }
             record.simSlot?.let { Detail(R.string.gateway_sim_title, stringResource(R.string.gateway_sim, it + 1)) }
-            Detail(R.string.gateway_segments, record.segments.toString())
+            if (message.attachments.isEmpty()) {
+                Detail(R.string.gateway_segments, record.segments.toString())
+            } else {
+                Detail(R.string.gateway_attachments, message.attachments.joinToString { it.name })
+            }
             Detail(R.string.gateway_date, dateOf(record.createdAt))
             record.sentAt?.let { Detail(R.string.gateway_sent_at, dateOf(it)) }
             record.deliveredAt?.let { Detail(R.string.gateway_delivered_at, dateOf(it)) }

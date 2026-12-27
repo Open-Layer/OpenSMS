@@ -18,7 +18,11 @@ import java.nio.charset.CharacterCodingException
 /** Fails with a [Problem] if the body is not a JSON object, or if it is too large. */
 internal suspend fun ApplicationCall.receiveObject(): JsonObject {
     if (!hasJson()) {
-        throw Problem(HttpStatusCode.UnsupportedMediaType, "unsupported_media_type", "Send application/json")
+        throw Problem(
+            HttpStatusCode.UnsupportedMediaType,
+            "unsupported_media_type",
+            "Send application/json, or multipart/form-data to send files",
+        )
     }
     return parseObject(receiveLimited())
 }

@@ -1,6 +1,7 @@
 package app.opensms.core.messaging
 
 import android.util.Log
+import app.opensms.core.data.MMS_RESULT_TIME
 import app.opensms.core.data.MessageRecord
 import app.opensms.core.data.OperationRecord
 import app.opensms.core.data.OutgoingRepository
@@ -10,9 +11,9 @@ import app.opensms.core.data.Senders
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageStatus
+import app.opensms.core.model.OutgoingAttachment
 import app.opensms.core.model.SimCard
 import app.opensms.core.telephony.Handover
-import app.opensms.core.telephony.MessageTransport
 import app.opensms.core.telephony.SendReport
 import app.opensms.core.telephony.SendReport.Outcome
 import app.opensms.core.telephony.SendReportHandler
@@ -48,7 +49,7 @@ class SendQueue
     @Inject
     internal constructor(
         private val messages: OutgoingRepository,
-        private val transport: MessageTransport,
+        private val transport: QueueTransport,
         private val role: SmsRole,
         private val pool: SimPool,
         private val settings: SendingSettings,
@@ -112,14 +113,21 @@ class SendQueue
         /**
          * Stores a request of the API. [serve] sends its messages.
          *
+         * @param attachments with some of them, each message is an MMS.
          * @return `false` if OpenSMS is not the default app.
          */
         internal suspend fun enqueue(
             operation: OperationRecord,
             messages: List<MessageRecord>,
+            attachments: List<OutgoingAttachment> = emptyList(),
         ): Boolean {
             if (!allowed) return false
-            this.messages.add(operation, messages)
+            if (attachments.isEmpty()) {
+                this.messages.add(operation, messages)
+            } else {
+                // The queue deletes the files without a request, so nobody can see them halfway.
+                exclusively { this.messages.add(operation, messages, attachments) }
+            }
             wakeUp()
             return true
         }
@@ -178,23 +186,27 @@ class SendQueue
             exclusively {
                 val waiting = find()
                 messages.cancel(waiting, timer.now)
+                messages.deleteOldFiles()
                 waiting.isNotEmpty()
             }
 
         /**
          * Sends a message of the API again, because the user or the client asked for it.
          *
-         * @return `false` if it could have arrived, or if the user deleted it.
+         * @return `false` if it could have arrived, or if the phone does not have its content anymore.
          */
         internal suspend fun retry(id: String): Boolean {
             val restarted =
                 exclusively {
-                    val record = messages.find(id)?.takeIf { it.status.retryable && it.number != null }
+                    val record = messages.find(id)?.takeIf { it.status.retryable && messages.hasContent(it) }
                     record?.let { messages.changeStatus(it.restarted(timer.now)) } != null
                 }
             if (restarted) wakeUp()
             return restarted
         }
+
+        /** The user sends this MMS again on the phone, so the API does not have it anymore. */
+        internal suspend fun forgetMms(mmsId: Long) = exclusively { messages.forgetMms(listOf(mmsId), timer.now) }
 
         private fun wakeUp() {
             // The phone could sleep before the message is sent.
@@ -220,6 +232,7 @@ class SendQueue
                     messages.changeStatus(it.with(MessageStatus.FAILED, timer.now, FailureReason.ROLE_LOST))
                 }
             }
+            messages.deleteOldFiles()
             schedule()
         }
 
@@ -253,6 +266,26 @@ class SendQueue
                 }
             }
 
+        /**
+         * Android says what happened with an MMS.
+         *
+         * @param mmsId the identifier of the message store.
+         * @param failure `null` if the carrier accepted it.
+         * @return `false` if it is not of the API, so the queue does not know it.
+         */
+        internal suspend fun onMmsResult(
+            mmsId: Long,
+            failure: FailureReason?,
+        ): Boolean =
+            exclusively {
+                val record = messages.findMms(mmsId)
+                if (record != null && record.status in WAITING_FOR_REPORTS) {
+                    if (failure == null) finish(record, MessageStatus.SENT) else onFailure(record, failure)
+                    schedule()
+                }
+                record != null
+            }
+
         private suspend fun send(
             queued: MessageRecord,
             slot: Int?,
@@ -275,7 +308,7 @@ class SendQueue
             val record = ready.record.copy(attempt = attempt).with(MessageStatus.PROCESSING, timer.now)
             messages.start(record, Identifier.ATTEMPT.create())
             try {
-                when (val handover = transport.send(ready.message, attempt)) {
+                when (val handover = transport.send(ready, attempt)) {
                     Handover.Accepted -> messages.update(record.with(MessageStatus.SUBMITTED, timer.now))
                     is Handover.Rejected -> onFailure(record, handover.reason)
                 }
@@ -317,10 +350,9 @@ class SendQueue
             // Each part of a long message can confirm the same.
             if (record.status == status) return
             messages.update(record.with(status, timer.now, failure))
-            val ofApi = record.operationId != null
-            if (ofApi && failure == FailureReason.UNSPECIFIED &&
-                pool.stopIfFailing(record.simSlot)
-            ) {
+            // A carrier without MMS does not mean that the SIM cannot send SMS.
+            val isApiSms = record.operationId != null && record.mmsId == null
+            if (isApiSms && failure == FailureReason.UNSPECIFIED && pool.stopIfFailing(record.simSlot)) {
                 wakeUps.trySend(Unit)
             }
         }
@@ -328,7 +360,7 @@ class SendQueue
         private suspend fun closeExpired() {
             messages
                 .withStatus(MessageStatus.PROCESSING, MessageStatus.SUBMITTED)
-                .filter { it.updatedAt + REPORT_TIMEOUT <= timer.now }
+                .filter { it.updatedAt + (if (it.mmsId == null) REPORT_TIMEOUT else MMS_RESULT_TIME) <= timer.now }
                 .forEach { finish(it, MessageStatus.UNKNOWN) }
         }
 
