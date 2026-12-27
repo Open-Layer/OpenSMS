@@ -82,9 +82,9 @@ class MmsDraftTest {
             viewModel.add(listOf(uri("song.mp3")), sim = null)
 
             // Without someone to write to, the user keeps what they attached.
-            assertFalse(viewModel.send(recipient = null, "Listen", sim = null))
+            assertFalse(viewModel.send(recipients = emptyList(), "Listen", sim = null))
             assertEquals(1, viewModel.draft.value.size)
-            assertTrue(viewModel.send(ANA, "Listen", sim = null))
+            assertTrue(viewModel.send(listOf(ANA), "Listen", sim = null))
 
             val sent = messaging.sentMms.single()
             assertEquals(listOf(listOf(ANA), "Listen"), sent.run { listOf(recipients, text) })
@@ -98,7 +98,7 @@ class MmsDraftTest {
             viewModel.add(listOf(uri("song.mp3")), sim = null)
             messaging.mmsLimits = MmsLimits(maxBytes = 10_010)
 
-            assertFalse(viewModel.send(ANA, "A text that is too long for what is left", sim = null))
+            assertFalse(viewModel.send(listOf(ANA), "A text that is too long for what is left", sim = null))
 
             assertEquals(0, messaging.sentMms.size)
             assertEquals(1, viewModel.draft.value.size)

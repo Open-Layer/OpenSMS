@@ -2,6 +2,7 @@ package app.opensms.core.data
 
 import androidx.room3.Embedded
 import androidx.room3.Entity
+import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import app.opensms.core.model.MessageStats
@@ -43,6 +44,36 @@ data class OperationRecord(
     override fun toString(): String = "OperationRecord(id=$id, createdAt=$createdAt)"
 }
 
+/**
+ * A file of a request, which is then of each one of its messages. Its content is not here: see [WaitingFiles].
+ *
+ * @property position from 1, in the order of the request.
+ * @property type its MIME type, as it is sent.
+ * @property size in bytes, as it is sent.
+ */
+@Entity(
+    tableName = "operation_attachments",
+    primaryKeys = ["operationId", "position"],
+    foreignKeys = [
+        ForeignKey(
+            entity = OperationRecord::class,
+            parentColumns = ["id"],
+            childColumns = ["operationId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class AttachmentRecord(
+    val operationId: String,
+    val position: Int,
+    val type: String,
+    val name: String,
+    val size: Long,
+) {
+    /** Without the name, so that an accidental log does not expose it. */
+    override fun toString(): String = "AttachmentRecord(operationId=$operationId, position=$position)"
+}
+
 /** @property updatedAt when the status of one of its messages changed for the last time. */
 class Operation(
     val record: OperationRecord,
@@ -50,11 +81,27 @@ class Operation(
     val updatedAt: Long,
 )
 
-/** A message of the API, with what its request says. */
-data class ApiMessage(
+/** A message as the database has it, without the files of its request. */
+internal data class MessageRow(
     @Embedded val record: MessageRecord,
     val text: String?,
     val reference: String?,
+) {
+    /** Without the text, so that an accidental log does not expose it. */
+    override fun toString(): String = record.toString()
+}
+
+/**
+ * A message of the API, with what its request says.
+ *
+ * @property text empty if it only has files, or `null` if the user deleted the message.
+ * @property attachments empty if it is an SMS, or if the user deleted the message.
+ */
+data class ApiMessage(
+    val record: MessageRecord,
+    val text: String?,
+    val reference: String?,
+    val attachments: List<AttachmentRecord> = emptyList(),
 ) {
     /** Without the text, so that an accidental log does not expose it. */
     override fun toString(): String = record.toString()
@@ -121,7 +168,7 @@ class Operations
 
         suspend fun count(filter: OperationFilter): Int = dao.count(filter.reference, filter.since, filter.before)
 
-        suspend fun message(id: String): ApiMessage? = dao.message(id)
+        suspend fun message(id: String): ApiMessage? = dao.message(id)?.let { listOf(it).withFiles().single() }
 
         /** @return the messages after that position, from the newest request to the oldest. */
         suspend fun messages(
@@ -129,20 +176,21 @@ class Operations
             after: Position?,
             limit: Int,
         ): List<ApiMessage> =
-            filter.run {
-                dao.messages(
-                    operationId,
-                    reference,
-                    statuses,
-                    number,
-                    slot,
-                    sentSince,
-                    sentBefore,
-                    after?.date,
-                    after?.id,
-                    limit,
-                )
-            }
+            filter
+                .run {
+                    dao.messages(
+                        operationId,
+                        reference,
+                        statuses,
+                        number,
+                        slot,
+                        sentSince,
+                        sentBefore,
+                        after?.date,
+                        after?.id,
+                        limit,
+                    )
+                }.withFiles()
 
         suspend fun count(filter: MessageFilter): Int =
             filter.run { dao.countMessages(operationId, reference, statuses, number, slot, sentSince, sentBefore) }
@@ -163,6 +211,20 @@ class Operations
 
         /** After one day, a request with the same `Idempotency-Key` is a new one. */
         suspend fun forgetKeys(now: Long) = dao.forgetKeys(now - KEY_AGE)
+
+        /** A request keeps its files for its other messages, but a deleted message must not show them. */
+        private suspend fun List<MessageRow>.withFiles(): List<ApiMessage> {
+            val files =
+                mapNotNull { it.record.operationId }
+                    .distinct()
+                    .chunked(QUERY_SIZE)
+                    .flatMap { dao.attachments(it) }
+                    .groupBy { it.operationId }
+            return map { row ->
+                val own = files[row.record.operationId].orEmpty()
+                ApiMessage(row.record, row.text, row.reference, if (row.record.number == null) emptyList() else own)
+            }
+        }
 
         private suspend fun List<OperationRecord>.withStats(): List<Operation> {
             val counts =

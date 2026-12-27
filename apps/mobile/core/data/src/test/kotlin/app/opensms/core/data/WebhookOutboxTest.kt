@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.model.DeliveryProblem
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MessageId
 import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.flow.first
@@ -233,7 +234,7 @@ class WebhookOutboxTest {
             add("out", events = WebhookEvent.entries.filter { it.outgoing }.toSet())
             add("off", enabled = false)
 
-            assertEquals(2, outbox.addIncoming(smsId = 7, time = 20) { "evt_in" })
+            assertEquals(2, outbox.addIncoming(MessageId(MessageId.Type.SMS, 7), time = 20) { "evt_in" })
 
             val created = deliveries()
             assertEquals(listOf("all", "in"), created.map { it.webhookId })
@@ -256,7 +257,7 @@ class WebhookOutboxTest {
         runTest {
             add("out", events = WebhookEvent.entries.filter { it.outgoing }.toSet())
 
-            assertEquals(0, outbox.addIncoming(smsId = 7, time = 20) { "evt_in" })
+            assertEquals(0, outbox.addIncoming(MessageId(MessageId.Type.SMS, 7), time = 20) { "evt_in" })
 
             assertEquals(emptyList<DeliveryRecord>(), deliveries())
         }

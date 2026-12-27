@@ -1,6 +1,8 @@
 package app.opensms.core.messaging
 
+import android.Manifest
 import android.app.Application
+import android.telephony.SubscriptionManager
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.FakeMessageStore
 import app.opensms.core.data.InMemoryRepositories
@@ -12,6 +14,7 @@ import app.opensms.core.model.MessageId
 import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.MmsNotice
 import app.opensms.core.model.MmsPart
+import app.opensms.core.telephony.SimCards
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -21,6 +24,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSubscriptionManager.SubscriptionInfoBuilder
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -53,6 +58,7 @@ class IncomingMmsRecorderTest {
             MmsStore(application),
             downloads,
             linkedSetOf(broken, listener),
+            SimCards(application),
             Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC),
         )
 
@@ -63,8 +69,13 @@ class IncomingMmsRecorderTest {
 
             val request = downloads.started.single()
             assertEquals(listOf(LOCATION, "T17", 2), request.run { listOf(location, transactionId, subscriptionId) })
-            assertEquals(MmsDownload.DOWNLOADING, messages().single().download)
-            // Nobody is told about a message that is not here yet.
+            // Nobody is told about a message that is not here yet, and no conversation has it.
+            assertNull(
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .firstOrNull(),
+            )
             assertEquals(emptyList<Long>(), announced)
 
             recorder.onDownloaded(request.noticeId, mms())
@@ -85,9 +96,10 @@ class IncomingMmsRecorderTest {
 
             recorder.onDownloadFailed(noticeId, again = true)
 
-            assertEquals(MmsDownload.FAILED, messages().single().download)
-            assertEquals(listOf(noticeId), announced)
-            assertTrue(MmsDownloader(recorder).tryAgain(MessageId(MessageId.Type.MMS, noticeId)))
+            val failed = messages().single()
+            assertEquals(MmsDownload.FAILED, failed.download)
+            assertEquals(listOf(failed.id.value), announced)
+            assertTrue(MmsDownloader(recorder).tryAgain(failed.id))
             assertEquals(2, downloads.started.size)
             assertEquals(MmsDownload.DOWNLOADING, messages().single().download)
             assertEquals(emptyList<Long>(), downloads.confirmed.map { it.noticeId })
@@ -136,7 +148,23 @@ class IncomingMmsRecorderTest {
             recorder.onNotice(notice())
 
             assertEquals(1, downloads.started.size)
-            assertEquals(1, messages().size)
+        }
+
+    @Test
+    fun `a download that a restart interrupted starts again`() =
+        runTest {
+            recorder.onNotice(notice())
+            val noticeId = downloads.started.single().noticeId
+            MmsDownloader(recorder).resume()
+            assertEquals(1, downloads.started.size)
+
+            MmsStore(application).setDownloading(noticeId, now - 3_600_000)
+            MmsDownloader(recorder).resume()
+
+            assertEquals(listOf(noticeId, noticeId), downloads.started.map { it.noticeId })
+            // If the carrier does not have it anymore, the user finds out.
+            recorder.onDownloadFailed(noticeId, again = false)
+            assertEquals(MmsDownload.EXPIRED, messages().single().download)
         }
 
     @Test
@@ -153,7 +181,7 @@ class IncomingMmsRecorderTest {
         }
 
     @Test
-    fun `if the message cannot be stored, it stays as a failed download and the carrier is not told`() =
+    fun `if the message cannot be stored, the carrier is not told and the phone asks for it again later`() =
         runTest {
             recorder.onNotice(notice())
             val noticeId = downloads.started.single().noticeId
@@ -161,10 +189,15 @@ class IncomingMmsRecorderTest {
 
             recorder.onDownloaded(noticeId, mms())
 
-            provider.failInserts = false
-            assertEquals(MmsDownload.FAILED, messages().single().download)
+            // The store is full, so there is nothing that the user could see either.
             assertEquals(emptyList<Long>(), downloads.confirmed.map { it.noticeId })
-            assertEquals(listOf(noticeId), announced)
+            assertEquals(emptyList<Long>(), announced)
+            provider.failInserts = false
+            MmsDownloader(recorder).resume()
+            assertEquals(listOf(noticeId, noticeId), downloads.started.map { it.noticeId })
+            recorder.onDownloaded(noticeId, mms())
+            assertEquals("Hola", messages().single().text)
+            assertEquals(1, downloads.confirmed.size)
         }
 
     @Test
@@ -183,6 +216,35 @@ class IncomingMmsRecorderTest {
             )
         }
 
+    @Test
+    fun `a message for several people is of a group, without the number of the SIM`() =
+        runTest {
+            shadowOf(application).grantPermissions(Manifest.permission.READ_PHONE_STATE)
+            val sim =
+                SubscriptionInfoBuilder
+                    .newBuilder()
+                    .setId(2)
+                    .setSimSlotIndex(0)
+                    .setNumber("5555550199")
+            shadowOf(application.getSystemService(SubscriptionManager::class.java))
+                .setActiveSubscriptionInfos(sim.buildSubscriptionInfo())
+            recorder.onNotice(notice())
+            val luis = MessageAddress("+15555550101")
+
+            recorder.onDownloaded(
+                downloads.started.single().noticeId,
+                mms(recipients = listOf(MessageAddress("+15555550199"), luis)),
+            )
+
+            val conversation =
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .single()
+            assertEquals(setOf(ANA, luis), conversation.recipients.toSet())
+            assertEquals(listOf(ANA), messages().map { it.sender })
+        }
+
     private suspend fun messages(): List<Message> {
         val conversation =
             repositories.messages
@@ -195,10 +257,10 @@ class IncomingMmsRecorderTest {
     private fun notice(expiresAt: Long = now + 172_800_000) =
         MmsNotice(ANA, LOCATION, "T17", expiresAt = expiresAt, receivedAt = now, subscriptionId = 2)
 
-    private fun mms() =
+    private fun mms(recipients: List<MessageAddress> = emptyList()) =
         IncomingMms(
             sender = ANA,
-            recipients = emptyList(),
+            recipients = recipients,
             subject = null,
             sentAt = now,
             messageId = "id-1@mmsc.example.com",

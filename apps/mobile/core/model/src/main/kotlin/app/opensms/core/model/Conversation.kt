@@ -14,8 +14,13 @@ data class Conversation(
     val date: Long,
     val unread: Boolean,
 ) {
-    /** Who receives the messages, or `null` if the user cannot write in this conversation. */
-    val recipient: MessageAddress? get() = recipients.singleOrNull()?.takeIf { it.isNumber }
+    val isGroup: Boolean get() = recipients.size > 1
+
+    /** The only other end, or `null` if it is a group or if the user cannot write to it. */
+    val recipient: MessageAddress? get() = writable.singleOrNull()
+
+    /** Who receives the messages. It is empty if the user cannot write to some of them, such as a company. */
+    val writable: List<MessageAddress> get() = if (recipients.all { it.isNumber }) recipients else emptyList()
 
     /** Without the text, so that an accidental log does not expose it. */
     override fun toString(): String = "Conversation(id=$id, recipients=$recipients)"

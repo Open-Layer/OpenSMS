@@ -6,6 +6,7 @@ import android.provider.Telephony.Sms
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.DeliveryRecord
 import app.opensms.core.data.FakeMessageStore
+import app.opensms.core.data.MmsStore
 import app.opensms.core.data.SmsStore
 import app.opensms.core.data.WebAddress
 import app.opensms.core.messaging.ApiClient
@@ -15,8 +16,12 @@ import app.opensms.core.messaging.SendResult
 import app.opensms.core.model.AuditAction
 import app.opensms.core.model.DeliveryProblem
 import app.opensms.core.model.FailureReason
+import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.IncomingSms
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsDownload
+import app.opensms.core.model.MmsNotice
+import app.opensms.core.model.MmsPart
 import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +64,7 @@ class WebhookSenderTest {
             transport,
             timer,
         )
-    private val forwarder = IncomingForwarder(gateway.settings, repositories.outbox, clock)
+    private val forwarder = IncomingForwarder(gateway.settings, repositories.outbox, gateway.messaging.history, clock)
     private val all = WebhookEvent.entries.toSet()
     private val incoming = setOf(WebhookEvent.RECEIVED)
 
@@ -121,6 +126,54 @@ class WebhookSenderTest {
             assertEquals(listOf(smsId, null, null), log.run { listOf(this.smsId, operationId, problem) })
             assertNull(transport.sent.tryReceive().getOrNull())
         }
+
+    @Test
+    fun `an MMS is announced with its files, but without their content`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+            val mmsId = receiveMms(recipients = 1)
+
+            val event = transport.next()
+            val message = event.json()
+            assertEquals(
+                listOf("message.received", "mms-$mmsId", "+15555550199", "Look"),
+                listOf("event", "messageId", "from", "message").map { message.text(it) },
+            )
+            val file = """{"attachmentId":"1","type":"image/jpeg","name":"photo.jpg","size":3}"""
+            assertEquals("[$file]", message.getValue("attachments").toString())
+            Contract().checkEvent("received", event.body)
+            val log = delivery { it.attempts == 1 }
+            assertEquals(listOf(null, mmsId, null), log.run { listOf(smsId, this.mmsId, problem) })
+        }
+
+    @Test
+    fun `the MMS of a group, and the ones that were not downloaded, are not announced`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+
+            receiveMms(recipients = 2)
+            val store = MmsStore(application)
+            val notice = checkNotNull(store.saveNotice(notice()))
+            forwarder.onMmsStored(checkNotNull(store.setFailed(notice, MmsDownload.FAILED, clock.millis())))
+
+            assertEquals(emptyList<DeliveryRecord>(), repositories.outbox.deliveries(1).first())
+        }
+
+    private fun notice() =
+        MmsNotice(SENDER, "http://mmsc/1", "T1", expiresAt = 0, receivedAt = clock.millis(), subscriptionId = null)
+
+    /** @return the identifier of the MMS in the message store, as after the phone downloads it. */
+    private suspend fun receiveMms(recipients: Int): Long {
+        val store = MmsStore(application)
+        val parts = listOf(MmsPart("text/plain", null, text = "Look"), MmsPart("image/jpeg", "photo.jpg", data = PHOTO))
+        val people = List(recipients) { MessageAddress("+1555555019$it") }
+        val mms = IncomingMms(SENDER, people, subject = null, sentAt = clock.millis(), messageId = "id", parts = parts)
+        val id = checkNotNull(store.saveDownloaded(checkNotNull(store.saveNotice(notice())), mms, clock.millis()))
+        forwarder.onMmsStored(id)
+        return id
+    }
 
     @Test
     fun `an SMS that the user deleted is not sent, and nobody tries again`() =
@@ -339,5 +392,7 @@ class WebhookSenderTest {
 
     private companion object {
         const val TIMEOUT = 20_000L
+        val SENDER = MessageAddress("+15555550199")
+        val PHOTO = byteArrayOf(1, 2, 3)
     }
 }

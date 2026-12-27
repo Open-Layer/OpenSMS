@@ -4,7 +4,9 @@ import android.util.Log
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageStatus
+import app.opensms.core.model.OutgoingAttachment
 import app.opensms.core.model.OutgoingMessage
+import app.opensms.core.model.OutgoingMms
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -21,6 +23,8 @@ class OutgoingRepository
         private val dao: MessageDao,
         private val operations: OperationDao,
         private val store: SmsStore,
+        private val mms: MmsStore,
+        private val files: WaitingFiles,
     ) {
         /**
          * Adds a message that the user wrote. Its conversation shows it immediately.
@@ -38,16 +42,49 @@ class OutgoingRepository
             return smsId != null
         }
 
-        /** Adds a request of the API. All its messages are in the queue, or none. */
+        /**
+         * Adds a request of the API. All its messages are in the queue, or none.
+         *
+         * @param attachments with some of them, each message is an MMS.
+         */
         suspend fun add(
             operation: OperationRecord,
             messages: List<MessageRecord>,
-        ) = operations.add(operation, messages)
+            attachments: List<OutgoingAttachment> = emptyList(),
+        ) {
+            files.save(operation.id, attachments)
+            val records =
+                attachments.mapIndexed { index, file ->
+                    AttachmentRecord(operation.id, index + 1, file.type, file.name, file.data.size.toLong())
+                }
+            operations.add(operation, messages, records)
+        }
+
+        /**
+         * Deletes the files of the requests that have nothing else to send. The message store has the ones that were
+         * sent, and the ones that failed there.
+         */
+        suspend fun deleteOldFiles() =
+            files.operations().filter { dao.waiting(it).isEmpty() }.forEach { files.delete(it) }
 
         /** @return the recipient and the text of a message of the store, or `null` if it cannot be read. */
         suspend fun read(smsId: Long): Pair<MessageAddress, String>? = guarded { store.readOutgoing(smsId) }
 
         suspend fun find(id: String): MessageRecord? = dao.find(id)
+
+        /** @return the MMS of the API with that identifier of the message store, or `null` if it is another one. */
+        suspend fun findMms(mmsId: Long): MessageRecord? = dao.ofMms(listOf(mmsId)).firstOrNull()
+
+        /**
+         * @return whether the message can be sent again. The user could have deleted it. The files of an MMS that never
+         *   was in the message store are deleted when its request has nothing else to send.
+         */
+        suspend fun hasContent(record: MessageRecord): Boolean =
+            when {
+                record.number == null -> false
+                record.smsId != null || record.mmsId != null -> true
+                else -> files.read(operations.attachments(listOfNotNull(record.operationId))) != null
+            }
 
         suspend fun withStatus(vararg statuses: MessageStatus): List<MessageRecord> = dao.withStatus(statuses.asList())
 
@@ -103,6 +140,7 @@ class OutgoingRepository
         ): Prepared? {
             val smsId = record.smsId
             return when {
+                record.mmsId != null -> readMms(record, record.mmsId, subscriptionId, time)
                 smsId == null -> addToStore(record, subscriptionId, time)
                 guarded { store.exists(smsId) } == false -> null.also { forget(listOf(smsId), time) }
                 else -> read(smsId)?.let { (recipient, text) -> record.prepared(recipient, text) }
@@ -115,16 +153,59 @@ class OutgoingRepository
             time: Long,
         ): Prepared? {
             val recipient = record.number?.let(::MessageAddress)
-            val text = record.operationId?.let { operations.find(it) }?.text
+            val operation = record.operationId?.let { operations.find(it) }
+            val text = operation?.text
             if (recipient == null || text == null) return null
-            val smsId = guarded { store.addOutgoing(recipient, text, subscriptionId, time) }
-            return smsId?.let { record.copy(smsId = it).prepared(recipient, text) }
+            val attachments = operations.attachments(listOf(operation.id))
+            return if (attachments.isEmpty()) {
+                val smsId = guarded { store.addOutgoing(recipient, text, subscriptionId, time) }
+                smsId?.let { record.copy(smsId = it).prepared(recipient, text) }
+            } else {
+                val content = files.read(attachments)
+                if (content == null) lose(record, time)
+                content
+                    ?.let { StoredOutgoing(listOf(recipient), text.ifEmpty { null }, it, subscriptionId) }
+                    ?.let { message ->
+                        val mmsId = guarded { mms.addOutgoing(message, time) }
+                        mmsId?.let { record.copy(mmsId = it).prepared(it, message) }
+                    }
+            }
+        }
+
+        /** Without its files, it would wait forever for something that is not there. */
+        private suspend fun lose(
+            record: MessageRecord,
+            time: Long,
+        ) {
+            val lost = record.copy(status = MessageStatus.FAILED, failure = FailureReason.INVALID_MESSAGE)
+            changeStatus(lost.copy(updatedAt = time))
+        }
+
+        /** Another attempt can use another SIM. */
+        private suspend fun readMms(
+            record: MessageRecord,
+            mmsId: Long,
+            subscriptionId: Int?,
+            time: Long,
+        ): Prepared? {
+            val found = guarded { listOfNotNull(mms.outgoing(mmsId)) } ?: return null
+            if (found.isEmpty()) forgetMms(listOf(mmsId), time)
+            return found.firstOrNull()?.let {
+                record.prepared(mmsId, StoredOutgoing(it.recipients, it.text, it.attachments, subscriptionId))
+            }
+        }
+
+        private fun MessageRecord.prepared(
+            mmsId: Long,
+            message: StoredOutgoing,
+        ) = message.run {
+            Prepared.Mms(this@prepared, OutgoingMms(mmsId, recipients, text, attachments, subscriptionId))
         }
 
         private fun MessageRecord.prepared(
             recipient: MessageAddress,
             text: String,
-        ) = Prepared(this, OutgoingMessage(id, recipient, text, simSlot))
+        ) = Prepared.Sms(this, OutgoingMessage(id, recipient, text, simSlot))
 
         /** Writes the status before sending the message, so that it is not sent twice if the app stops. */
         suspend fun start(
@@ -174,14 +255,22 @@ class OutgoingRepository
         suspend fun storePending(time: Long) =
             dao.notStored().forEach { record ->
                 // Then, the user deleted the message. An app that is not the default one gets the same answer.
-                if (copyToStore(record) == false) forget(listOfNotNull(record.smsId), time)
+                if (copyToStore(record) == false) {
+                    forget(listOfNotNull(record.smsId), time)
+                    forgetMms(listOfNotNull(record.mmsId), time)
+                }
             }
 
         /** @return `false` if the message is not in the store, or `null` if the store failed. */
         private suspend fun copyToStore(record: MessageRecord): Boolean? {
             val smsId = record.smsId
+            val mmsId = record.mmsId
             val written =
-                smsId == null || guarded { store.updateStatus(smsId, record.status, record.failure) } ?: return null
+                when {
+                    smsId != null -> guarded { store.updateStatus(smsId, record.status, record.failure) }
+                    mmsId != null -> guarded { mms.updateStatus(mmsId, record) }
+                    else -> true
+                } ?: return null
             if (written) dao.setStored(record.id, record.status)
             return written
         }
@@ -190,6 +279,15 @@ class OutgoingRepository
             smsIds: List<Long>,
             time: Long,
         ) = smsIds.chunked(MAX_SQL_VARIABLES).forEach { dao.forget(it, time) }
+
+        /**
+         * The user deleted these MMS, or sends them again from the phone. For the API, they are not there anymore.
+         * Nothing happens with the ones that the API did not send.
+         */
+        suspend fun forgetMms(
+            mmsIds: List<Long>,
+            time: Long,
+        ) = mmsIds.chunked(MAX_SQL_VARIABLES).forEach { dao.forgetMms(it, time) }
 
         /**
          * Closes the messages of the store that nobody is going to send, for example those of another app.
@@ -229,7 +327,7 @@ class OutgoingRepository
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
-                // The message of the exception could contain data of the SMS.
+                // The message of the exception could contain data of the message.
                 Log.w("OpenSMS", "The message store failed: ${e.javaClass.simpleName}")
                 null
             }
@@ -255,7 +353,16 @@ data class Senders(
 }
 
 /** A message that is in its conversation, with what Android needs to send it. */
-class Prepared(
-    val record: MessageRecord,
-    val message: OutgoingMessage,
-)
+sealed interface Prepared {
+    val record: MessageRecord
+
+    class Sms(
+        override val record: MessageRecord,
+        val message: OutgoingMessage,
+    ) : Prepared
+
+    class Mms(
+        override val record: MessageRecord,
+        val message: OutgoingMms,
+    ) : Prepared
+}

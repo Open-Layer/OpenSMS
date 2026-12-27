@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import app.opensms.core.data.ContactNames
 import app.opensms.core.data.MessageRepository
 import app.opensms.core.messaging.MessageSender
+import app.opensms.core.model.ContactNumber
+import app.opensms.core.model.Conversation
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
@@ -29,7 +31,9 @@ import kotlinx.coroutines.launch
 /**
  * @property messages the last ones, the most recent first.
  * @property sims the ones that the phone has now, by their Android identifier. It is empty if there can only be one.
- * @property recipient who receives the messages, or `null` if the user cannot write in this conversation.
+ * @property recipient the only other end, or `null` if it is a group or if the user cannot write to it.
+ * @property people everyone in a group, without the user. It is empty in the other conversations.
+ * @property writable who receives what the user writes. It is empty if the user cannot write in this conversation.
  */
 internal data class ConversationState(
     val title: String?,
@@ -37,8 +41,15 @@ internal data class ConversationState(
     val messages: List<Message>,
     val sims: Map<Int, SimCard> = emptyMap(),
     val recipient: MessageAddress? = null,
-    val group: Boolean = false,
+    val people: List<ContactNumber> = emptyList(),
+    val writable: List<MessageAddress> = emptyList(),
 ) {
+    val group: Boolean get() = people.isNotEmpty()
+
+    /** @return the name or the number of who sent a message of a group, or `null` in the other conversations. */
+    fun senderOf(message: Message): String? =
+        message.sender?.let { sender -> people.find { it.number == sender }?.name ?: sender.value }
+
     /** The number that the user can call or add to the contacts. */
     val unknownNumber: MessageAddress? get() = recipient.takeIf { number == null }
 }
@@ -90,8 +101,7 @@ internal class ConversationViewModel
                 repository.messages(conversationId, limit),
                 contacts.changes,
             ) { conversation, messages, _ ->
-                val recipients = conversation?.recipients.orEmpty()
-                contacts.load(recipients)
+                contacts.load(conversation?.recipients.orEmpty())
                 val item = conversation?.withNames(contacts)
                 ConversationState(
                     title = item?.title,
@@ -99,9 +109,13 @@ internal class ConversationViewModel
                     messages = messages,
                     sims = sender.simsByIdentifier(),
                     recipient = conversation?.recipient,
-                    group = recipients.size > 1,
+                    people = conversation?.takeIf { it.isGroup }?.people().orEmpty(),
+                    writable = conversation?.writable.orEmpty(),
                 )
             }
+
+        private fun Conversation.people(): List<ContactNumber> =
+            recipients.map { ContactNumber(contacts[it] ?: it.value, it) }
 
         /** The message that the user was looking for can be older than the first page. */
         private suspend fun countNewer(): Int =

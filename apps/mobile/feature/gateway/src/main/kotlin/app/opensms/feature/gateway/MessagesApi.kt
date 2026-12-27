@@ -130,7 +130,7 @@ internal class MessagesApi
         private fun problem(code: String): Problem =
             when (code) {
                 MESSAGE_NOT_FOUND -> {
-                    Problem(HttpStatusCode.NotFound, code, "There is no message of the API with this identifier")
+                    messageNotFound()
                 }
 
                 OPERATION_NOT_FOUND -> {
@@ -157,6 +157,9 @@ internal class MessagesApi
             const val NOT_RETRYABLE = "not_retryable"
         }
     }
+
+internal fun messageNotFound() =
+    Problem(HttpStatusCode.NotFound, "message_not_found", "There is no message of the API with this identifier")
 
 /** The identifier in the address. */
 internal val ApplicationCall.id: String get() = parameters["id"].orEmpty()

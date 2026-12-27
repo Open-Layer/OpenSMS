@@ -18,7 +18,8 @@ import java.time.Clock
 import javax.inject.Inject
 
 /**
- * Sends the MMS that the user writes. See docs/adr/0033-functions-after-v1.md.
+ * Sends the MMS that the user writes on the phone. The ones of the API are in the [SendQueue]. See
+ * docs/adr/0033-functions-after-v1.md.
  *
  * Each message is in the message store before Android gets it, and its status is there too. Android sends it once.
  * OpenSMS never sends it again by itself, because the first attempt could have arrived: only the user can ask for it.
@@ -29,6 +30,7 @@ internal class MmsOutbox
         private val store: MmsStore,
         private val sends: MmsSends,
         private val access: MessagingAccess,
+        private val queue: SendQueue,
         private val clock: Clock,
     ) : MmsSendHandler {
         val simulated: Boolean get() = !sends.sendsRealMessages
@@ -51,7 +53,8 @@ internal class MmsOutbox
         }
 
         /**
-         * Sends a message of the store again, because the user asked for it.
+         * Sends a message of the store again, because the user asked for it. If it was of the API, it is not anymore,
+         * so that nobody else sends it again.
          *
          * @param subscriptionId the SIM to use now, or `null` for the one of the first attempt.
          * @return `false` if the message is not there anymore, or if OpenSMS is not the default app.
@@ -62,6 +65,7 @@ internal class MmsOutbox
         ): Boolean {
             val stored = guarded { store.outgoing(id) }
             if (!access.allowed || stored == null) return false
+            queue.forgetMms(id)
             guarded { store.moveOutgoing(id, Mms.MESSAGE_BOX_OUTBOX, clock.millis()) }
             handOver(id, stored, subscriptionId ?: stored.subscriptionId)
             return true
@@ -71,6 +75,7 @@ internal class MmsOutbox
             mmsId: Long,
             failure: FailureReason?,
         ) {
+            if (queue.onMmsResult(mmsId, failure)) return
             val box = if (failure == null) Mms.MESSAGE_BOX_SENT else Mms.MESSAGE_BOX_FAILED
             guarded { store.moveOutgoing(mmsId, box, clock.millis()) }
         }
@@ -116,18 +121,19 @@ class MmsSender
         /**
          * Stores the message and sends it.
          *
+         * @param recipients with more than one, all of them see each other and their answers go to everyone.
          * @param sim `null` to use the default one.
          * @return whether it was accepted. The result of the send is in the status of the message.
          */
         suspend fun send(
-            recipient: MessageAddress,
+            recipients: List<MessageAddress>,
             text: String,
             attachments: List<OutgoingAttachment>,
             sim: SimCard?,
         ): Boolean {
             val subscriptionId = (sim ?: sender.defaultSim())?.subscriptionId
             val message =
-                StoredOutgoing(listOf(recipient), text.takeIf { it.isNotBlank() }, attachments, subscriptionId)
+                StoredOutgoing(recipients, text.takeIf { it.isNotBlank() }, attachments, subscriptionId)
             return outbox.send(message)
         }
     }

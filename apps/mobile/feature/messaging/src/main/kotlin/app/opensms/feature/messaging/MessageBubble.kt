@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.Message
@@ -50,6 +51,7 @@ import kotlinx.coroutines.launch
 
 /**
  * @param previousDate date of the message above, or `null` if this is the first one.
+ * @param sender who wrote the message, in a group.
  * @param sim the one that received or sent the message, if the phone can have several.
  * @param found whether the user was looking for this message.
  */
@@ -57,6 +59,7 @@ import kotlinx.coroutines.launch
 internal fun MessageBubble(
     message: Message,
     previousDate: Long?,
+    sender: String?,
     sim: SimCard?,
     found: Boolean,
     mms: MmsActions,
@@ -80,6 +83,16 @@ internal fun MessageBubble(
         }
         val side = if (message.incoming) Alignment.Start else Alignment.End
         Column(Modifier.align(side).fillMaxWidth(WIDTH), horizontalAlignment = side) {
+            if (sender != null) {
+                Text(
+                    text = sender,
+                    modifier = Modifier.padding(start = 14.dp, bottom = 2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
             Bubble(message, found, mms, onDelete)
             val failed = message.status?.retryable == true || message.status == MessageStatus.UNKNOWN
             Row(

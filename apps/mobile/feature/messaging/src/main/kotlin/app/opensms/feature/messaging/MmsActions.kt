@@ -41,14 +41,17 @@ internal class MmsActions(
  * The files that the user attached to the message that they are writing.
  *
  * @property maxBytes what the carrier accepts in the whole message.
+ * @property group whether the message is for a group, which is always an MMS.
  */
 internal class MmsDraft(
     val files: List<OutgoingAttachment>,
     val maxBytes: Int,
+    val group: Boolean,
     val onAttach: () -> Unit,
     val onRemove: (Int) -> Unit,
 ) {
     val bytes: Int get() = files.sumOf { it.data.size }
+    val isMms: Boolean get() = group || files.isNotEmpty()
 }
 
 /** What the user can do with the MMS of a conversation: read them, and write one. */
@@ -89,17 +92,8 @@ internal class AttachmentsViewModel
             var problem: PickedFile? = null
             chosen.forEach { uri ->
                 val picked = files.read(uri, limits, mms::supports)
-                val free = limits.maxBytes - RESERVED - _draft.value.sumOf { it.data.size }
-                val fitting =
-                    (picked as? PickedFile.Ready)?.attachment?.let {
-                        if (it.data.size <=
-                            free
-                        ) {
-                            it
-                        } else {
-                            files.shrink(it, free)
-                        }
-                    }
+                val free = limits.maxFileBytes - _draft.value.sumOf { it.data.size }
+                val fitting = (picked as? PickedFile.Ready)?.let { files.fit(it.attachment, free) }
                 if (fitting != null) {
                     _draft.update { it + fitting }
                 } else {
@@ -113,13 +107,13 @@ internal class AttachmentsViewModel
 
         /** @return whether the message was accepted. If not, the user keeps the text and the files. */
         suspend fun send(
-            recipient: MessageAddress?,
+            recipients: List<MessageAddress>,
             text: String,
             sim: SimCard?,
         ): Boolean {
             val attachments = _draft.value
             val fits = text.toByteArray().size + attachments.sumOf { it.data.size } <= mms.limits(sim).maxBytes
-            val accepted = recipient != null && fits && mms.send(recipient, text, attachments, sim)
+            val accepted = recipients.isNotEmpty() && fits && mms.send(recipients, text, attachments, sim)
             if (accepted) _draft.value = emptyList()
             return accepted
         }
@@ -127,9 +121,6 @@ internal class AttachmentsViewModel
         private companion object {
             /** Enough for the width of a message on a large phone. */
             const val IMAGE_SIZE = 1_024
-
-            /** What the files leave for the text and for what the format adds to each part. */
-            const val RESERVED = 16 * 1024
         }
     }
 
@@ -157,11 +148,13 @@ internal fun rememberMmsActions(snackbar: SnackbarHostState): MmsActions {
  * The files of the message that the user is writing, with the system screen to choose them.
  *
  * @param sim the one that is going to send, which decides the limits.
+ * @param group whether the message is for a group.
  */
 @Composable
 internal fun rememberMmsDraft(
     sim: SimCard?,
     snackbar: SnackbarHostState,
+    group: Boolean,
 ): MmsDraft {
     val viewModel = hiltViewModel<AttachmentsViewModel>()
     val files by viewModel.draft.collectAsStateWithLifecycle()
@@ -183,7 +176,7 @@ internal fun rememberMmsDraft(
                 }
             }
         }
-    return MmsDraft(files, maxBytes, onAttach = {
+    return MmsDraft(files, maxBytes, group, onAttach = {
         context.guarded { picker.launch(FILE_TYPES) }
     }, onRemove = viewModel::remove)
 }

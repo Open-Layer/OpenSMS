@@ -17,6 +17,7 @@ import app.opensms.core.model.WebhookEvent
  * @property operationId `null` if the event is about a message that arrived.
  * @property changeId the change of a message, or `null` if the event is about the operation.
  * @property smsId the message that arrived, in the message store. Its number and its text are only there.
+ * @property mmsId as [smsId], if it is an MMS.
  * @property url the one that the request asked for, or `null` to use the one of the webhook.
  * @property createdAt when it happened.
  * @property nextAttemptAt when to send it, or `null` if there is nothing else to do.
@@ -44,6 +45,7 @@ data class DeliveryRecord(
     val operationId: String?,
     val changeId: Long? = null,
     val smsId: Long? = null,
+    val mmsId: Long? = null,
     val url: String? = null,
     val createdAt: Long,
     val attempts: Int = 0,

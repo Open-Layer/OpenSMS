@@ -9,6 +9,7 @@ import app.opensms.core.data.chosen
 import app.opensms.core.messaging.ApiHistory
 import app.opensms.core.messaging.ConversationMessage
 import app.opensms.core.model.DeliveryProblem
+import app.opensms.core.model.MessageId
 import app.opensms.core.model.WebhookEvent
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,7 +18,7 @@ import javax.inject.Inject
 /**
  * What an event says, or why the phone cannot say it.
  *
- * It is not a data class on purpose: a generated `toString` would expose the text of an SMS in logs.
+ * It is not a data class on purpose: a generated `toString` would expose the text of a message in logs.
  */
 internal class EventBody(
     val json: String? = null,
@@ -41,7 +42,7 @@ internal class EventBodies
                     EventBody(delivery.toJson(record.operationId?.let { operations.find(it) }).toString())
                 }
 
-                // The user turned off these messages for this webhook after the SMS arrived.
+                // The user turned off these messages for this webhook after the message arrived.
                 WebhookEvent.RECEIVED !in webhook.chosen -> {
                     EventBody(problem = DeliveryProblem.MESSAGE_DELETED)
                 }
@@ -58,28 +59,33 @@ internal class EventBodies
          */
         private suspend fun received(record: DeliveryRecord): EventBody =
             try {
-                val sms = record.smsId?.let { history.received(it) }
-                sms?.let { EventBody(record.toJson(it).toString()) }
+                record.received?.let { history.received(it) }?.let { EventBody(record.toJson(it).toString()) }
                     ?: EventBody(problem = DeliveryProblem.MESSAGE_DELETED)
             } catch (e: IllegalStateException) {
-                Log.w("OpenSMS", "An SMS that arrived could not be read: ${e.javaClass.simpleName}")
+                Log.w("OpenSMS", "A message that arrived could not be read: ${e.javaClass.simpleName}")
                 EventBody(problem = DeliveryProblem.STORE_FAILED)
             }
     }
 
+/** The message that arrived, in the message store. */
+private val DeliveryRecord.received: MessageId? get() =
+    smsId?.let { MessageId(MessageId.Type.SMS, it) } ?: mmsId?.let { MessageId(MessageId.Type.MMS, it) }
+
 /**
- * What a webhook receives when an SMS arrives. It is the only event with the text of a message.
+ * What a webhook receives when a message arrives. It is the only event with the text of a message. It never has the
+ * files, only their type and their size.
  *
- * @param sms as the message store has it now. Its identifiers are the ones of the history of the API.
+ * @param message as the message store has it now. Its identifiers are the ones of the history of the API.
  */
-private fun DeliveryRecord.toJson(sms: ConversationMessage) =
+private fun DeliveryRecord.toJson(message: ConversationMessage) =
     buildJsonObject {
         put("event", event.code)
         put("eventId", eventId)
-        put("messageId", sms.id)
-        put("conversationId", sms.conversationId.toString())
-        put("from", sms.address?.value)
-        put("message", sms.text)
-        put("slot", sms.simSlot)
+        put("messageId", message.id)
+        put("conversationId", message.conversationId.toString())
+        put("from", message.address?.value)
+        put("message", message.text)
+        put("attachments", message.attachments.toJson())
+        put("slot", message.simSlot)
         put("timestamp", createdAt.toText())
     }

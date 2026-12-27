@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -83,6 +86,8 @@ fun NewMessageScreen(
     val notAccepted = stringResource(R.string.send_not_accepted)
     // Two quick taps must not send twice, nor open the conversation twice.
     var busy by remember { mutableStateOf(false) }
+    // Separate messages, unless the user asks for a group: in a group, everyone sees the numbers of the others.
+    var asGroup by rememberSaveable { mutableStateOf(false) }
 
     fun add(recipient: ContactNumber) {
         search.clearText()
@@ -97,21 +102,13 @@ fun NewMessageScreen(
         if (busy || numbers.isEmpty()) return
         busy = true
         scope.launch {
-            val failed = viewModel.send(numbers, draft.text.toString())
-            when {
-                failed.isNotEmpty() -> {
-                    chosen.keep(failed)
-                    busy = false
-                    snackbar.showSnackbar(notAccepted)
-                }
-
-                numbers.size == 1 -> {
-                    onOpen(viewModel.conversationWith(numbers.single()), "")
-                }
-
-                else -> {
-                    onSent()
-                }
+            val result = viewModel.send(numbers, draft.text.toString(), asGroup)
+            if (result.failed.isNotEmpty()) {
+                chosen.keep(result.failed)
+                busy = false
+                snackbar.showSnackbar(notAccepted)
+            } else {
+                result.conversationId?.let { onOpen(it, "") } ?: onSent()
             }
         }
     }
@@ -138,10 +135,13 @@ fun NewMessageScreen(
         onShowNames = rememberContactsRequest().takeUnless { namesAllowed },
         modifier = modifier,
         snackbar = snackbar,
-    ) { RecipientsInput(viewModel, chosen, search, draft, busy, ::send) }
+    ) { RecipientsInput(viewModel, chosen, search, draft, busy, asGroup, onGroup = { asGroup = it }, ::send) }
 }
 
-/** @param busy whether the previous message is being accepted. */
+/**
+ * @param busy whether the previous message is being accepted.
+ * @param asGroup whether the user wants one message for all of them.
+ */
 @Composable
 private fun RecipientsInput(
     viewModel: NewMessageViewModel,
@@ -149,10 +149,14 @@ private fun RecipientsInput(
     search: TextFieldState,
     draft: TextFieldState,
     busy: Boolean,
+    asGroup: Boolean,
+    onGroup: (Boolean) -> Unit,
     onSend: () -> Unit,
 ) {
     val pending = search.text.toString()
     val recipient = pending.toRecipient()
+    val people = chosen.all.size + if (recipient != null) 1 else 0
+    val canGroup = viewModel.canGroup(people)
     MessageInput(
         draft = draft,
         sim = null,
@@ -162,8 +166,38 @@ private fun RecipientsInput(
         countParts = viewModel::countParts,
         onSelectSim = viewModel::selectSim,
         onSend = onSend,
-        recipients = chosen.all.size + if (recipient != null) 1 else 0,
+        // The explanation of the group already says how many messages it is.
+        recipients = if (canGroup && asGroup) 1 else people,
+        options = { if (canGroup) GroupOption(asGroup, onGroup) },
     )
+}
+
+/** Separate messages and a group are very different for who receives them, so the screen says what each one does. */
+@Composable
+private fun GroupOption(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.group_write), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(if (checked) R.string.group_write_on else R.string.group_write_off),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        // The whole row is the switch.
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 /** Opens the contacts app, which does not need any permission. */

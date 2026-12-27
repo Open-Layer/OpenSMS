@@ -112,10 +112,10 @@ internal interface SimDao {
     )
     fun uses(): Flow<List<SlotUse>>
 
-    /** The results of the API with a SIM, from the newest to the oldest. */
+    /** The results of the SMS of the API with a SIM, from the newest to the oldest. */
     @Query(
         "SELECT a.status, a.failure FROM message_attempts a JOIN messages m ON m.id = a.messageId " +
-            "WHERE m.operationId IS NOT NULL AND a.simSlot = :slot AND a.startedAt > :since " +
+            "WHERE m.operationId IS NOT NULL AND m.mmsId IS NULL AND a.simSlot = :slot AND a.startedAt > :since " +
             "AND a.status NOT IN ('PROCESSING', 'SUBMITTED') ORDER BY a.startedAt DESC, a.id DESC LIMIT :limit",
     )
     suspend fun results(
