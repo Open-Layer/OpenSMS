@@ -89,7 +89,15 @@ private fun Webhook(
     val webhook = state.webhook
     var dialog by rememberSaveable { mutableStateOf<WebhookDialog?>(null) }
     val receives = if (webhook.always) R.string.gateway_webhook_always else R.string.gateway_webhook_requested
-    val events = stringResource(R.string.gateway_webhook_events_count, webhook.chosen.size, WebhookEvent.entries.size)
+    val outgoing = WebhookEvent.entries.filter { it.outgoing }
+    val events =
+        stringResource(R.string.gateway_webhook_events_count, webhook.chosen.count { it in outgoing }, outgoing.size)
+    val incoming =
+        if (WebhookEvent.RECEIVED in webhook.chosen) {
+            R.string.gateway_webhook_incoming_on
+        } else {
+            R.string.gateway_webhook_incoming_off
+        }
     Group(webhook.host()) {
         SwitchOption(
             title = stringResource(R.string.gateway_webhook_enabled),
@@ -102,6 +110,7 @@ private fun Webhook(
             Detail(R.string.gateway_address, webhook.url)
             Detail(R.string.gateway_webhook_receives, stringResource(receives))
             Detail(R.string.gateway_webhook_events, events)
+            Detail(R.string.gateway_webhook_incoming, stringResource(incoming))
             state.summary?.let { Summary(it) }
             FlowRow(Modifier.padding(horizontal = 4.dp)) {
                 TextButton(onClick = { onEdit(webhook.id) }) { Text(stringResource(R.string.gateway_webhook_edit)) }

@@ -64,6 +64,12 @@ class MessageHistory
                 readSms(conditions.joinToString(" AND ") { "($it)" }, limit)
             }
 
+        /** @return the SMS that arrived with that identifier of the message store, or `null` if it is not there. */
+        suspend fun incoming(smsId: Long): HistorySms? =
+            withContext(Dispatchers.IO) {
+                readSms("${Sms._ID} = $smsId AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}", limit = 1).firstOrNull()
+            }
+
         suspend fun count(filter: HistoryFilter): Int =
             withContext(Dispatchers.IO) {
                 val selection = filter.conditions().joinToString(" AND ") { "($it)" }

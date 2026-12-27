@@ -35,4 +35,8 @@ enum class AuditAction {
     /** The user let the clients send requests through a project of Firebase. */
     FIREBASE_ON,
     FIREBASE_OFF,
+
+    /** The user let another system receive the SMS that arrive, with their text. */
+    FORWARDING_ON,
+    FORWARDING_OFF,
 }
