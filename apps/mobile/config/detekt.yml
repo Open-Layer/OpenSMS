@@ -10,7 +10,7 @@ naming:
     ignoreAnnotated: ['Composable']
 style:
   MagicNumber:
-    excludes: ['**/test*/**']
+    excludes: ['**/test*/**', '**/*.kts']
     ignoreAnnotated: ['Preview']
   UnusedPrivateMember:
     ignoreAnnotated: ['Preview']

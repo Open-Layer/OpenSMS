@@ -94,7 +94,7 @@ A maintainer decides when. Google Play goes first, because the APK of GitHub com
 
 1. In Play Console, open **Protected with Play > Play Store protection > Manage Play app signing**. The SHA-256 fingerprint of the upload key has to be the one of OpenSMS. The ones of the app signing key are of Google, and it is normal that they are different.
 2. Upload the bundle (`.aab`), and send it with the texts and the answers of [Google Play](play-store/README.md). The first time, the app is public as soon as Google approves it: nobody can choose the date.
-3. When it is approved, open **Test and release > Latest releases and bundles**, choose the version and open **Downloads**. Download **Signed, universal APK**.
+3. When it is approved, open **Test and release > Latest releases and bundles**, choose the version and open **Downloads**. In the table **Assets**, download **Signed, universal APK**. Its name is the `versionCode`, such as `2.apk`.
 4. Change its name to `opensms-1.0.0.apk`, with its version, and save its checksum.
 
    ```bash
@@ -104,7 +104,7 @@ A maintainer decides when. Google Play goes first, because the APK of GitHub com
 5. Create the release of GitHub with the tag `v` and the version, that APK and its `SHA256SUMS`, and write the date of the version in `CHANGELOG.md`. Do not use the APK of CI: the users could not move between the two channels.
 6. In **Android developer verification > Package names**, check that `app.opensms` is registered with the fingerprints of Google. Some countries already require it for some stores, and Google will extend it from 2027.
 
-These steps come from the documentation of Google, read on 2026-12-24: [app signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en), [versions and bundles](https://support.google.com/googleplay/android-developer/answer/9844279?hl=en) and [developer verification](https://developer.android.com/developer-verification). Nobody has tried yet the steps 3 to 6 with OpenSMS.
+These steps come from the documentation of Google, read on 2026-12-24: [app signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en), [versions and bundles](https://support.google.com/googleplay/android-developer/answer/9844279?hl=en) and [developer verification](https://developer.android.com/developer-verification). The steps 3 to 5 worked with version 1.0.0. Nobody has tried the step 6 yet.
 
 ## If something goes wrong
 

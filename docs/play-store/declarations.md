@@ -1,6 +1,6 @@
 # Declarations for Google Play
 
-The answers for the forms of Play Console, for version 1.0.0. A maintainer has to read them, send them from the account of Grupo EFE, S.A., and be responsible for them. They are written in English because the reviewers of Google read them.
+The answers for the forms of Play Console, for version 1.1.0. A maintainer has to read them, send them from the account of Grupo EFE, S.A., and be responsible for them. They are written in English because the reviewers of Google read them.
 
 The rules were read on 2026-12-24. Google changes them, and the forms can use other words. If a question is not here, answer it with what the [privacy policy](../../apps/website/src/legal/privacy.en.md) says, and add it to this document.
 
@@ -10,8 +10,9 @@ The texts in boxes are ready to copy. Google does not say how long they can be, 
 
 - [ ] A signed bundle, from the [Release workflow](../releases.md#make-a-signed-version).
 - [ ] In Play Console, the upload key is [the one of OpenSMS](../releases.md#publish-a-version).
-- [ ] The [two videos](#videos) show the version that you send, and Google can open them without an account.
-- [ ] The app works on a real phone.
+- [ ] The [two videos](#videos) and the [screenshots](README.md#images) show the version that you send, and Google can open the videos without an account. The ones of this folder are of version 1.0.0.
+- [ ] The app works on a real phone. Photos and groups were tested with a real carrier, as [ADR 0033](../adr/0033-functions-after-v1.md) asks.
+- [ ] The [privacy policy](https://opensms.app/privacy/) of the website has the functions of this version.
 - [ ] Every answer of this document is still true for the version that you send.
 
 ## Store settings
@@ -48,8 +49,8 @@ Choose the category for communication apps.
 | Question | Answer |
 |---|---|
 | Violence, sex, bad language, drugs or gambling in the app | No |
-| The users can communicate with each other | Yes, by SMS. Nobody moderates the messages, because they do not pass through the project. |
-| The users can block other people | No |
+| The users can communicate with each other | Yes, by SMS and MMS. Nobody moderates the messages, because they do not pass through the project. |
+| The users can block other people | Yes. They block numbers, with the list of Android. |
 | The app shares the location of the user with other users | No |
 | The user can buy digital products | No |
 
@@ -69,15 +70,17 @@ For Google, "collect" is to send data off the phone, [even if the developer does
 | Messages: SMS or MMS | Yes | No | No | Yes | App functionality |
 | Device or other IDs | Yes | No | No | Yes | App functionality |
 
-- **SMS:** the API gives the number, the text and the status of its messages to the systems that have a key. It gives all the SMS of the phone only if the user allows it. The webhooks send the number and the status.
+- **SMS and MMS:** the API gives the number, the text, the files and the status of its messages to the systems that have a key. It gives all the messages of the phone only if the user allows it. The webhooks send the number and the status. They send the messages that arrive, with their text, only if the user turns it on for each webhook.
 - **Device or other IDs:** the installation identifier of Firebase, [which its library sends to Google](https://firebase.google.com/docs/android/play-data-disclosure), only if the user turns on Firebase.
-- **Not shared:** Google does not count what the user decides to send after a clear warning. The app shows one before it turns on the API, the history and Firebase, and another one next to the address of each webhook.
+- **Not shared:** Google does not count what the user decides to send after a clear warning. The app shows one before it turns on the API, the history and Firebase, another one next to the address of each webhook, and another one before a webhook receives the messages that arrive.
 
 Do not declare the rest, because it does not leave the phone:
 
 - **Contacts:** the app only reads them to show names. The API does not have them.
 - **Phone number:** the app can read the one of the SIM. The API does not give it.
-- **Location, photos, files, use of the app and errors:** the app does not read them or send them.
+- **Location, use of the app and errors:** the app does not read them or send them. The user can create a diagnostic file by hand and share it. It does not have messages, numbers, names, keys or addresses.
+
+The photos, the videos and the other files of an MMS are part of the message, and for Google the type "SMS or MMS" includes its content. The app only opens the files that the user chooses. If the form asks for them apart, answer the same as for the messages.
 
 ## SMS permissions
 
@@ -87,18 +90,19 @@ Do not declare the rest, because it does not leave the phone:
 |---|---|
 | `RECEIVE_SMS` | To receive the messages, save them and notify them. |
 | `READ_SMS` | To show the conversations and search in them. |
+| `RECEIVE_MMS` | To receive the photos and the messages of the groups. It is new in version 1.1.0. |
 | `SEND_SMS` | To send what the user writes, and what their systems ask for through the API. |
 
 Core functionality:
 
 ```text
-OpenSMS is an SMS app. The user chooses it as the default SMS app, and with it receives, reads, searches and sends SMS, in conversations and from the notifications. Android gives the SMS permissions with that role: the app never asks for them before, and does not work without the role. If the user chooses another app, OpenSMS stops sending and reading.
+OpenSMS is an SMS app. The user chooses it as the default SMS app, and with it receives, reads, searches and sends SMS and MMS, in conversations, groups and notifications. Android gives the SMS permissions with that role: the app never asks for them before, and does not work without the role. If the user chooses another app, OpenSMS stops sending and reading.
 ```
 
 The API, in the same form. Do not leave it out: a reviewer who finds it later could think that it was hidden.
 
 ```text
-OpenSMS also has an optional API, off by default. The user turns it on after a warning, and gives a key to their own systems, such as a store, so that they send SMS with this phone. A permanent notification shows that it is on, with a button to turn it off. Those systems read other SMS only if the user allows it in a separate dialog. The developer does not receive any message.
+OpenSMS also has an optional API, off by default. The user turns it on after a warning, and gives a key to their own systems, such as a store, so that they send SMS with this phone. A permanent notification shows that it is on, with a button to turn it off. Those systems read other messages, or receive the new ones, only if the user allows each in its own dialog. The developer receives no message.
 ```
 
 ### Instructions for the reviewer
@@ -106,7 +110,7 @@ OpenSMS also has an optional API, off by default. The user turns it on after a w
 ```text
 No account is needed. Use a phone with a SIM.
 1. Open OpenSMS and tap "Set as default app".
-2. Tap + to write an SMS. Received SMS appear in the list.
+2. Tap + to write an SMS. Received messages appear in the list. In a conversation, + adds a photo.
 Optional API:
 3. In Settings, turn on "Use the API", read the warning and copy the key.
 4. The API tab shows the address. From a computer on the same Wi-Fi, use the example of "How to use the API" with that key and your own number. The phone sends a real SMS.
@@ -188,4 +192,5 @@ If it is rejected, do not change an answer so that it passes. Write the reason b
 
 | Date | Version | Track | Result |
 |---|---|---|---|
-| | | | Not sent yet |
+| 2026-12-24 | 1.0.0 (2) | Production | Approved and public |
+| | 1.1.0 (3) | | Not sent yet |
