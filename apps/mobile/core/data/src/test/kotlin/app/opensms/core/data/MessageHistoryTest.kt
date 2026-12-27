@@ -96,6 +96,23 @@ class MessageHistoryTest {
         }
 
     @Test
+    fun `it finds an SMS that arrived, and not one that was sent or deleted`() =
+        runTest {
+            val arrived = insert(ANA, "for you", date = 1)
+            val sent = insert(ANA, "from you", date = 2, type = Sms.MESSAGE_TYPE_SENT)
+
+            val found = checkNotNull(history.incoming(arrived))
+            assertEquals(
+                listOf(ANA, "for you", 1L),
+                found.run { listOf(address?.value, message.text, conversationId) },
+            )
+            assertNull(history.incoming(sent))
+
+            application.contentResolver.delete(Sms.CONTENT_URI, "${Sms._ID} = $arrived", null)
+            assertNull(history.incoming(arrived))
+        }
+
+    @Test
     fun `the conversations have pages and leave out the groups`() =
         runTest {
             insert(ANA, "a", date = 1)

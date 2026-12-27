@@ -80,6 +80,38 @@ internal interface DeliveryDao {
         save(PositionRecord(lastChange = lastChange()))
     }
 
+    /**
+     * Prepares the event of an SMS that arrived, for the webhooks that asked for these messages.
+     *
+     * @return how many webhooks have to receive it.
+     */
+    @Transaction
+    suspend fun addIncoming(
+        smsId: Long,
+        time: Long,
+        eventId: String,
+    ): Int {
+        val deliveries =
+            webhooks().filter { it.enabled && WebhookEvent.RECEIVED in it.chosen }.map {
+                DeliveryRecord(
+                    webhookId = it.id,
+                    eventId = eventId,
+                    event = WebhookEvent.RECEIVED,
+                    operationId = null,
+                    smsId = smsId,
+                    createdAt = time,
+                )
+            }
+        insert(deliveries)
+        return deliveries.size
+    }
+
+    @Query(
+        "DELETE FROM webhook_deliveries " +
+            "WHERE webhookId = :webhookId AND smsId IS NOT NULL AND nextAttemptAt IS NOT NULL",
+    )
+    suspend fun deleteWaitingIncoming(webhookId: String)
+
     /** When to send the next one of this webhook, if any. */
     @Query("SELECT MIN(nextAttemptAt) FROM webhook_deliveries WHERE webhookId = :webhookId")
     fun nextAttempt(webhookId: String): Flow<Long?>
@@ -149,6 +181,22 @@ class WebhookOutbox
                         )
                     }
             }
+
+        /**
+         * Prepares the event of an SMS that arrived. Only its identifier is kept: the number and the text stay in the
+         * message store. See docs/adr/0033-functions-after-v1.md.
+         *
+         * @param time when it arrived.
+         * @return how many webhooks have to receive it.
+         */
+        suspend fun addIncoming(
+            smsId: Long,
+            time: Long,
+            newId: () -> String,
+        ): Int = dao.addIncoming(smsId, time, newId())
+
+        /** The user does not want this webhook to receive the messages that arrive anymore, also the ones that wait. */
+        suspend fun forgetIncoming(webhookId: String) = dao.deleteWaitingIncoming(webhookId)
 
         /** It emits again after each change. It is `null` while there is nothing to send. */
         fun nextAttempt(webhookId: String): Flow<Long?> = dao.nextAttempt(webhookId).distinctUntilChanged()

@@ -44,7 +44,7 @@ Link related ADRs when applicable.
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](0001-product-scope-v1.md) | Product scope and v1 feature set | Accepted, partly superseded by 0020, 0024 and 0030 |
+| [0001](0001-product-scope-v1.md) | Product scope and v1 feature set | Accepted, partly superseded by 0020, 0024, 0030 and 0033 |
 | [0002](0002-license-and-reference-policy.md) | License and policy for GPL references | Accepted |
 | [0003](0003-android-technology-stack.md) | Android technology stack | Accepted |
 | [0004](0004-application-architecture.md) | Application architecture and module boundaries | Accepted |
@@ -73,6 +73,7 @@ Link related ADRs when applicable.
 | [0027](0027-firebase-requests.md) | Requests through Firebase | Accepted |
 | [0028](0028-repository-layout-and-website-hosting.md) | Layout of the repository and hosting of the website | Accepted |
 | [0029](0029-new-repository.md) | New repository of the project | Accepted |
-| [0030](0030-smaller-scope-of-v1.md) | Smaller scope of v1 | Accepted |
+| [0030](0030-smaller-scope-of-v1.md) | Smaller scope of v1 | Accepted, partly superseded by 0033 |
 | [0031](0031-signing-in-ci.md) | Signing the versions in CI | Accepted, partly superseded by 0032 |
 | [0032](0032-signing-key-of-google-play.md) | Google signs what the users install | Accepted |
+| [0033](0033-functions-after-v1.md) | Functions after v1.0 | Accepted |
