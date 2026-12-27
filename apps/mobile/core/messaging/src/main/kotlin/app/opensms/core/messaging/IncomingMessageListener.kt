@@ -4,4 +4,11 @@ package app.opensms.core.messaging
 interface IncomingMessageListener {
     /** @param smsId identifier of the message in the message store. It must not fail: the message is already stored. */
     suspend fun onStored(smsId: Long)
+
+    /**
+     * An MMS arrived, or the phone could not download it. Who does not need the MMS does nothing.
+     *
+     * @param mmsId identifier in the message store of the message, or of its notice if it was not downloaded.
+     */
+    suspend fun onMmsStored(mmsId: Long) = Unit
 }

@@ -20,7 +20,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.ContactNames
 import app.opensms.core.data.FakeContacts
 import app.opensms.core.data.FakeMessageStore
+import app.opensms.core.data.MmsStore
 import app.opensms.core.messaging.FakeMessaging
+import app.opensms.core.model.IncomingMms
+import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsDownload
+import app.opensms.core.model.MmsNotice
+import app.opensms.core.model.MmsPart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -221,6 +227,63 @@ class MessageNotificationsTest {
         text: String,
         subscriptionId: Int = -1,
     ) = notifications.onStored(insert(sender, text, subscriptionId))
+
+    @Test
+    fun `an MMS is notified with its text, or with what it has`() =
+        runTest {
+            val store = MmsStore(application)
+            val first = checkNotNull(store.saveNotice(notice("a")))
+            // Nobody is told about a message that is still being downloaded.
+            notifications.onMmsStored(first)
+            assertEquals(0, manager.activeNotifications.size)
+
+            val photo = MmsPart("image/jpeg", "photo.jpg", data = byteArrayOf(1))
+            notifications.onMmsStored(
+                checkNotNull(store.saveDownloaded(first, mms("1", photo), System.currentTimeMillis())),
+            )
+            assertEquals(listOf(application.getString(R.string.attachment_image)), current().texts())
+            assertEquals(listOf("Ana"), current().senders())
+
+            val second = checkNotNull(store.saveNotice(notice("b")))
+            val text = MmsPart("text/plain", null, text = "Look at this")
+            val later = System.currentTimeMillis() + 1_000
+            notifications.onMmsStored(checkNotNull(store.saveDownloaded(second, mms("2", text, photo), later)))
+            assertEquals(listOf(application.getString(R.string.attachment_image), "Look at this"), current().texts())
+        }
+
+    @Test
+    fun `the user finds out about an MMS that could not be downloaded`() =
+        runTest {
+            val store = MmsStore(application)
+            val id = checkNotNull(store.saveNotice(notice("a")))
+            store.setDownload(id, MmsDownload.FAILED, System.currentTimeMillis())
+
+            notifications.onMmsStored(id)
+
+            assertEquals(listOf(application.getString(R.string.notification_mms_failed)), current().texts())
+        }
+
+    private fun notice(id: String) =
+        MmsNotice(
+            sender = MessageAddress(ANA),
+            location = "http://mmsc.example.com/$id",
+            transactionId = id,
+            expiresAt = System.currentTimeMillis() + 60_000,
+            receivedAt = System.currentTimeMillis(),
+            subscriptionId = null,
+        )
+
+    private fun mms(
+        id: String,
+        vararg parts: MmsPart,
+    ) = IncomingMms(
+        MessageAddress(ANA),
+        emptyList(),
+        subject = null,
+        sentAt = 0,
+        messageId = id,
+        parts = parts.toList(),
+    )
 
     private fun sim(
         id: Int,

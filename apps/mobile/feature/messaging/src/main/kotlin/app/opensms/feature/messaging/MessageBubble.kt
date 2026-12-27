@@ -43,6 +43,7 @@ import app.opensms.core.model.FailureReason
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageId
 import app.opensms.core.model.MessageStatus
+import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.SimCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +59,7 @@ internal fun MessageBubble(
     previousDate: Long?,
     sim: SimCard?,
     found: Boolean,
+    mms: MmsActions,
     onDelete: () -> Unit,
     onSendAgain: () -> Unit,
 ) {
@@ -78,7 +80,7 @@ internal fun MessageBubble(
         }
         val side = if (message.incoming) Alignment.Start else Alignment.End
         Column(Modifier.align(side).fillMaxWidth(WIDTH), horizontalAlignment = side) {
-            Bubble(message, found, onDelete)
+            Bubble(message, found, mms, onDelete)
             val failed = message.status?.retryable == true || message.status == MessageStatus.UNKNOWN
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -94,6 +96,9 @@ internal fun MessageBubble(
                 )
             }
             if (failed && message.id.type == MessageId.Type.SMS) SendAgainButton(message, onSendAgain)
+            if (message.download == MmsDownload.FAILED) {
+                TextButton(onClick = { mms.onDownload(message.id) }) { Text(stringResource(R.string.mms_try_again)) }
+            }
         }
     }
 }
@@ -129,6 +134,7 @@ private val Message.couldHaveArrived: Boolean
 private fun Bubble(
     message: Message,
     found: Boolean,
+    mms: MmsActions,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -149,12 +155,7 @@ private fun Bubble(
             shape = shape,
             color = color,
         ) {
-            Text(
-                text = message.text ?: stringResource(R.string.message_mms_detail),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                fontStyle = if (message.text == null) FontStyle.Italic else null,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            BubbleContent(message, mms)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val copy = rememberCopy()
@@ -186,6 +187,40 @@ private fun Bubble(
         )
     }
 }
+
+/** The attachments first, as the other messaging apps show them, and then the text. */
+@Composable
+private fun BubbleContent(
+    message: Message,
+    mms: MmsActions,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (message.attachments.isNotEmpty()) Attachments(message.attachments, mms.loadImage, mms.onOpen)
+        val text = message.text
+        if (text != null) {
+            Text(text, style = MaterialTheme.typography.bodyLarge)
+        } else if (message.attachments.isEmpty()) {
+            // A notice, or an MMS with nothing that the app knows how to show.
+            Text(
+                text = stringResource(message.download.explanation()),
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@StringRes
+private fun MmsDownload?.explanation(): Int =
+    when (this) {
+        null -> R.string.message_mms_detail
+        MmsDownload.DOWNLOADING -> R.string.mms_downloading
+        MmsDownload.FAILED -> R.string.mms_failed
+        MmsDownload.EXPIRED -> R.string.mms_expired
+    }
 
 /** The message that the user was looking for stands out for a moment. */
 @Composable

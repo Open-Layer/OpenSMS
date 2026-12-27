@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of the attachments that the user opens with another app. -->
+<paths>
+    <cache-path
+        name="attachments"
+        path="attachments/" />
+</paths>

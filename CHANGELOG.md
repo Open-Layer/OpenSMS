@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Receiving MMS. The phone downloads each message when the carrier announces it, and the conversation shows its text, its photos and its other files. If the download fails, the user can try again.
 - The event `message.received`: a webhook can receive each SMS that arrives, with its sender and its text. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
 
 ## [1.0.0]

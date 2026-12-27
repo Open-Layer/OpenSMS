@@ -1,5 +1,6 @@
 package app.opensms.core.messaging
 
+import app.opensms.core.telephony.IncomingMmsHandler
 import app.opensms.core.telephony.IncomingSmsHandler
 import app.opensms.core.telephony.SendReportHandler
 import dagger.Binds
@@ -15,6 +16,9 @@ import java.time.Clock
 internal interface MessagingModule {
     @Binds
     fun incomingSmsHandler(recorder: IncomingSmsRecorder): IncomingSmsHandler
+
+    @Binds
+    fun incomingMmsHandler(recorder: IncomingMmsRecorder): IncomingMmsHandler
 
     @Binds
     fun sendReportHandler(queue: SendQueue): SendReportHandler
