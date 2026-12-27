@@ -3,3 +3,12 @@ Copyright 2026 Grupo EFE, S.A.
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for details.
+
+This product includes code from the Android Open Source Project
+(https://android.googlesource.com/platform/frameworks/base, tag
+android-16.0.0_r1, folder telephony/common/com/google/android/mms),
+licensed under the Apache License, Version 2.0, and changed for this product.
+It is in apps/mobile/core/telephony/src/main/java/app/opensms/core/telephony/mms.
+
+Copyright (C) 2007-2008 Esmertec AG.
+Copyright (C) 2007-2008 The Android Open Source Project

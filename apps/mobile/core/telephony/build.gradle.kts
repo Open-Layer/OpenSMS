@@ -22,6 +22,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.all {
+            // Android never runs the `assert` of Java. The code of AOSP has many, so its tests do not run them either.
+            it.jvmArgs("-da:app.opensms.core.telephony.mms...")
+        }
+    }
+
     buildTypes {
         debug {
             // A deliberate action, because it can cost money: docs/adr/0014-testing-strategy-and-ci.md
