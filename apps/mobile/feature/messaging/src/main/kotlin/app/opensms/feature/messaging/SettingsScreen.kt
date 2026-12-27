@@ -35,12 +35,14 @@ private class SettingsActions(
     val onNotifications: () -> Unit,
     val onContacts: () -> Unit,
     val onLink: (String) -> Unit,
+    val onDiagnostics: () -> Unit,
 )
 
 /**
  * @param version the one of the app.
  * @param bar the main one of the app, because this screen is one of its options.
  * @param gateway the settings of the API, which are in another module.
+ * @param onDiagnostics opens the diagnostic file.
  */
 @Composable
 fun SettingsScreen(
@@ -48,6 +50,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     bar: @Composable () -> Unit,
     gateway: @Composable () -> Unit,
+    onDiagnostics: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SettingsViewModel>()
     val access by viewModel.access.collectAsStateWithLifecycle()
@@ -60,6 +63,7 @@ fun SettingsScreen(
             // Only Android can take the permission away.
             onContacts = { if (access.contacts) context.openAppSettings() else askForContacts() },
             onLink = context::openPage,
+            onDiagnostics = onDiagnostics,
         )
     SettingsLayout(version, access, actions, modifier, bar, gateway)
 }
@@ -96,6 +100,7 @@ private fun SettingsLayout(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
             MessageSettings(access, actions)
             gateway()
+            Help(actions.onDiagnostics)
             About(version, actions.onLink)
         }
     }
@@ -122,6 +127,19 @@ private fun MessageSettings(
             icon = R.drawable.ic_contact,
             onClick = actions.onContacts,
         ) { if (access.contacts) OpensOutside() else Pending(stringResource(R.string.settings_allow)) }
+    }
+}
+
+/** The app has no telemetry, so this is how the user gives technical data to who helps. */
+@Composable
+private fun Help(onDiagnostics: () -> Unit) {
+    SettingsGroup(stringResource(R.string.settings_help)) {
+        Setting(
+            title = stringResource(R.string.diagnostics_title),
+            detail = stringResource(R.string.settings_diagnostics_detail),
+            icon = R.drawable.ic_report,
+            onClick = onDiagnostics,
+        ) {}
     }
 }
 
@@ -167,7 +185,7 @@ private fun SettingsScreenPreview() {
         SettingsLayout(
             version = "0.1.0",
             access = Access(notifications = true, contacts = false),
-            actions = SettingsActions(onNotifications = {}, onContacts = {}, onLink = {}),
+            actions = SettingsActions(onNotifications = {}, onContacts = {}, onLink = {}, onDiagnostics = {}),
             bar = {},
             gateway = {},
         )

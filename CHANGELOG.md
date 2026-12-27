@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Diagnostic file, in the settings: the technical data of the app, to report a problem. The user reads it on the phone, and then shares it or saves it. It never has messages, phone numbers, names, keys or addresses.
+
 ## [1.0.0]
 
 ### Added
