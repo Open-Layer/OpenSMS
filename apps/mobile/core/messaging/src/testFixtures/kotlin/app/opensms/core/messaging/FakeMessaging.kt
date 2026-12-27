@@ -3,10 +3,14 @@ package app.opensms.core.messaging
 import android.app.Application
 import android.app.role.RoleManager
 import app.opensms.core.data.InMemoryRepositories
+import app.opensms.core.data.MmsStore
 import app.opensms.core.model.FailureReason
+import app.opensms.core.model.MmsLimits
 import app.opensms.core.model.OutgoingMessage
+import app.opensms.core.model.OutgoingMms
 import app.opensms.core.telephony.EmergencyNumbers
 import app.opensms.core.telephony.Handover
+import app.opensms.core.telephony.MmsSendHandler
 import app.opensms.core.telephony.SimCards
 import app.opensms.core.telephony.SimMonitor
 import app.opensms.core.telephony.SmsRole
@@ -31,7 +35,26 @@ class FakeMessaging(
     val queue = newQueue()
     val destinations = DestinationSettings(repositories.settings, repositories.audit, clock)
     val access = MessagingAccess(SmsRole(application))
-    val sender = MessageSender(queue, repositories.outgoing, repositories.messages, sims, transport)
+    val mmsSends = RecordingMmsSends()
+    val mmsStore = MmsStore(application)
+    private val mmsOutbox = MmsOutbox(mmsStore, mmsSends, access, clock)
+    val sender = MessageSender(queue, repositories.outgoing, repositories.messages, sims, transport, mmsOutbox)
+    val mms = MmsSender(mmsOutbox, sender)
+
+    /** The MMS that were handed to Android, for the tests of the modules that do not know the carrier. */
+    val sentMms: List<OutgoingMms> get() = mmsSends.sent
+
+    /** What the carrier accepts in an MMS. */
+    var mmsLimits: MmsLimits
+        get() = mmsSends.limits
+        set(value) {
+            mmsSends.limits = value
+        }
+    val downloads = RecordingDownloads()
+    val downloader = MmsDownloader(IncomingMmsRecorder(mmsStore, downloads, emptySet(), clock))
+
+    /** Where the results of the MMS arrive, as when Android reports them. */
+    val mmsHandler: MmsSendHandler get() = mmsOutbox
     val history = ApiHistory(repositories.history, sender)
     val api = newApi(queue)
 

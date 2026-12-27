@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.opensms.core.model.Attachment
+import app.opensms.core.model.OutgoingAttachment
 
 /**
  * The photos and the other files of a message, one below the other.
@@ -96,9 +97,15 @@ private fun FileChip(
 
 /** What an attachment is, in a word. */
 @StringRes
-internal fun Attachment.kind(): Int =
+internal fun Attachment.kind(): Int = kindOf(type)
+
+@StringRes
+internal fun OutgoingAttachment.kind(): Int = kindOf(type)
+
+@StringRes
+private fun kindOf(type: String): Int =
     when {
-        isImage -> R.string.attachment_image
+        type.startsWith("image/") -> R.string.attachment_image
         type.startsWith("video/") -> R.string.attachment_video
         type.startsWith("audio/") -> R.string.attachment_audio
         type in CONTACT_TYPES -> R.string.attachment_contact

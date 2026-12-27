@@ -13,6 +13,7 @@ import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.MmsNotice
 import app.opensms.core.model.MmsPart
+import app.opensms.core.model.OutgoingAttachment
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +32,20 @@ class StoredNotice(
     val expiresAt: Long,
 ) {
     override fun toString(): String = "StoredNotice(id=$id)"
+}
+
+/**
+ * An MMS that the user wrote and that is in the message store, with what Android needs to send it.
+ *
+ * It is not a data class on purpose: a generated `toString` would expose its content in logs.
+ */
+class StoredOutgoing(
+    val recipients: List<MessageAddress>,
+    val text: String?,
+    val attachments: List<OutgoingAttachment>,
+    val subscriptionId: Int?,
+) {
+    override fun toString(): String = "StoredOutgoing(recipients=${recipients.size})"
 }
 
 /**
@@ -125,6 +140,119 @@ class MmsStore
                 resolver.delete(uri(noticeId), "${Mms.MESSAGE_TYPE} = $NOTICE", null)
                 id
             }
+
+        /**
+         * Stores a message that the user wrote, as one that is being sent. Its conversation shows it immediately.
+         *
+         * @param time in milliseconds.
+         * @return its identifier in the store. It fails if the message could not be stored completely.
+         */
+        @Suppress("TooGenericExceptionCaught") // Whatever fails, half a message must not stay in the store.
+        suspend fun addOutgoing(
+            message: StoredOutgoing,
+            time: Long,
+        ): Long =
+            withContext(Dispatchers.IO) {
+                val recipients = message.recipients.map { it.value }.toSet()
+                val values =
+                    ContentValues().apply {
+                        put(Mms.THREAD_ID, Threads.getOrCreateThreadId(context, recipients))
+                        put(Mms.DATE, time / SECOND)
+                        put(Mms.MESSAGE_BOX, Mms.MESSAGE_BOX_OUTBOX)
+                        put(Mms.MESSAGE_TYPE, MMS_SENT)
+                        put(Mms.CONTENT_TYPE, MIXED)
+                        put(Mms.SUBSCRIPTION_ID, message.subscriptionId ?: INVALID_SUBSCRIPTION_ID)
+                        put(Mms.TEXT_ONLY, if (message.attachments.isEmpty()) 1 else 0)
+                        put(Mms.READ, 1)
+                        put(Mms.SEEN, 1)
+                    }
+                val inserted =
+                    checkNotNull(resolver.insert(Mms.Outbox.CONTENT_URI, values)) { "The message store failed" }
+                val id = ContentUris.parseId(inserted)
+                try {
+                    message.recipients.forEach { addAddress(id, it, TO) }
+                    val text = message.text?.let { MmsPart(PLAIN_TEXT, TEXT_NAME, text = it) }
+                    val files = message.attachments.map { MmsPart(it.type, it.name, data = it.data) }
+                    (listOfNotNull(text) + files).forEachIndexed { index, part -> addPart(id, index, part) }
+                } catch (e: Exception) {
+                    Log.w("OpenSMS", "An MMS could not be stored: ${e.javaClass.simpleName}")
+                    resolver.delete(inserted, null, null)
+                    throw e
+                }
+                id
+            }
+
+        /** @return a message that the user wrote, with the content of its files, or `null` if it is not there. */
+        suspend fun outgoing(id: Long): StoredOutgoing? =
+            withContext(Dispatchers.IO) {
+                val sim =
+                    resolver
+                        .read(Mms.CONTENT_URI, arrayOf(Mms.SUBSCRIPTION_ID), "${Mms._ID} = $id AND $WRITTEN", null)
+                        .use { cursor -> cursor.rows { int(Mms.SUBSCRIPTION_ID) }.firstOrNull() }
+                        ?: return@withContext null
+                val parts = readOutgoingParts(id)
+                StoredOutgoing(
+                    recipients = addresses(id, TO),
+                    text = parts.mapNotNull { it.text }.joinToString("\n").takeIf { it.isNotEmpty() },
+                    attachments =
+                        parts.mapNotNull { part ->
+                            part.data?.let { OutgoingAttachment(part.type, part.name.orEmpty(), it) }
+                        },
+                    subscriptionId = sim.takeIf { it != INVALID_SUBSCRIPTION_ID },
+                )
+            }
+
+        /**
+         * Changes where a message that the user wrote is: being sent, sent or failed.
+         *
+         * @param box one of the boxes of the store.
+         * @param time when it changed, in milliseconds. A message that is being sent for too long has no result.
+         */
+        suspend fun moveOutgoing(
+            id: Long,
+            box: Int,
+            time: Long,
+        ) = withContext(Dispatchers.IO) {
+            val values =
+                ContentValues().apply {
+                    put(Mms.MESSAGE_BOX, box)
+                    put(Mms.DATE_SENT, time / SECOND)
+                }
+            resolver.update(uri(id), values, WRITTEN, null)
+        }
+
+        private fun addresses(
+            id: Long,
+            type: Int,
+        ): List<MessageAddress> {
+            val addresses = uri(id).buildUpon().appendPath("addr").build()
+            return resolver.read(addresses, arrayOf(Mms.Addr.ADDRESS), "${Mms.Addr.TYPE} = $type", null).use { cursor ->
+                cursor
+                    .rows { getString(0).orEmpty() }
+                    .filter { it.isNotBlank() }
+                    .map(::MessageAddress)
+                    .toList()
+            }
+        }
+
+        private fun readOutgoingParts(id: Long): List<MmsPart> {
+            val columns = arrayOf(Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.TEXT, Mms.Part.NAME)
+            val parts = uri(id).buildUpon().appendPath("part").build()
+            return resolver.read(parts, columns, null, "${Mms.Part.SEQ}, ${Mms.Part._ID}").use { cursor ->
+                cursor
+                    .rows {
+                        val type = string(Mms.Part.CONTENT_TYPE).orEmpty()
+                        val name = string(Mms.Part.NAME)
+                        if (type == PLAIN_TEXT) {
+                            MmsPart(type, name, text = string(Mms.Part.TEXT).orEmpty())
+                        } else {
+                            val content = ContentUris.withAppendedId(Mms.Part.CONTENT_URI, long(Mms.Part._ID))
+                            val input = checkNotNull(resolver.openInputStream(content)) { "The message store failed" }
+                            MmsPart(type, name, data = input.use { it.readBytes() })
+                        }
+                    }.toList()
+            }
+        }
 
         private fun insert(notice: MmsNotice): Long? {
             val values =
@@ -260,5 +388,9 @@ class MmsStore
 
             const val RELATED = "application/vnd.wap.multipart.related"
             const val MIXED = "application/vnd.wap.multipart.mixed"
+            const val TEXT_NAME = "text.txt"
+
+            /** Only the messages that the user wrote. The ones that arrived never change of box. */
+            const val WRITTEN = "${Mms.MESSAGE_TYPE} = $MMS_SENT"
         }
     }

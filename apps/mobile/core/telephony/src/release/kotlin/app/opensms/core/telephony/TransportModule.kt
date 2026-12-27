@@ -10,4 +10,7 @@ import dagger.hilt.components.SingletonComponent
 internal interface TransportModule {
     @Binds
     fun transport(transport: SmsTransport): MessageTransport
+
+    @Binds
+    fun mmsSends(sends: CarrierMmsSends): MmsSends
 }

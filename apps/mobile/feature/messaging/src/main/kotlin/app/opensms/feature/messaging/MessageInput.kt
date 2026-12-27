@@ -1,6 +1,9 @@
 package app.opensms.feature.messaging
 
+import android.graphics.BitmapFactory
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -17,6 +22,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -30,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,12 +46,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.opensms.core.model.OutgoingAttachment
 import app.opensms.core.model.SimCard
 
 /**
  * @param sim `null` if it is chosen in another place of the screen.
  * @param enabled `false` while the previous message is being accepted, or if there is nobody to send it to.
  * @param recipients how many people receive a separate message.
+ * @param mms the files of the message, or `null` where the user cannot attach any.
  */
 @Composable
 internal fun MessageInput(
@@ -54,19 +65,25 @@ internal fun MessageInput(
     onSelectSim: (SimCard) -> Unit,
     onSend: () -> Unit,
     recipients: Int = 1,
+    mms: MmsDraft? = null,
 ) {
     val parts by remember { derivedStateOf { countParts(draft.text.toString()) } }
     val empty by remember { derivedStateOf { draft.text.isBlank() } }
+    // Without files, there is nothing of an MMS to show.
+    val files = mms?.takeIf { it.files.isNotEmpty() }
     InputBar {
         if (simulated) Hint(stringResource(R.string.send_simulated))
-        val choose = sim != null && sim.sims.size > 1
-        if (choose || parts > 1 || recipients > 1) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { if (choose) SimSelector(sim, onSelectSim) }
-                Cost(parts, recipients)
-            }
+        InputHeader(sim, onSelectSim) {
+            // With files it is one MMS, whatever the length of the text.
+            if (files != null) MmsCost(files) else Cost(parts, recipients)
         }
+        if (files != null) DraftFiles(files.files, files.onRemove)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (mms != null) {
+                IconButton(onClick = mms.onAttach) {
+                    Icon(painterResource(R.drawable.ic_add), stringResource(R.string.attach))
+                }
+            }
             OutlinedTextField(
                 state = draft,
                 modifier = Modifier.weight(1f),
@@ -75,10 +92,86 @@ internal fun MessageInput(
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
                 shape = RoundedCornerShape(24.dp),
             )
-            FilledIconButton(onClick = onSend, enabled = enabled && !empty) {
+            FilledIconButton(onClick = onSend, enabled = enabled && (!empty || files != null)) {
                 Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
             }
         }
+    }
+}
+
+/**
+ * Above the text: the SIM, if the user can choose it, and what the message costs.
+ *
+ * @param cost it shows nothing if there is nothing to say.
+ */
+@Composable
+private fun InputHeader(
+    sim: SimChoice?,
+    onSelectSim: (SimCard) -> Unit,
+    cost: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { if (sim != null && sim.sims.size > 1) SimSelector(sim, onSelectSim) }
+        cost()
+    }
+}
+
+/** The carrier charges an MMS in another way than an SMS, and refuses the ones that are too large. */
+@Composable
+private fun MmsCost(mms: MmsDraft) {
+    Hint(stringResource(R.string.mms_cost, (mms.bytes + KILOBYTE - 1) / KILOBYTE, mms.maxBytes / KILOBYTE))
+}
+
+/** What the user attached, to see it and to take it away before sending. */
+@Composable
+private fun DraftFiles(
+    files: List<OutgoingAttachment>,
+    onRemove: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        files.forEachIndexed { index, file ->
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DraftPicture(file)
+                    Column(Modifier.padding(horizontal = 8.dp)) {
+                        Text(stringResource(file.kind()), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = stringResource(R.string.attach_size, (file.data.size + KILOBYTE - 1) / KILOBYTE),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    IconButton(onClick = { onRemove(index) }) {
+                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.new_message_remove))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A small copy of a picture. The other files only have their kind. */
+@Composable
+private fun DraftPicture(file: OutgoingAttachment) {
+    val picture =
+        remember(file) {
+            if (file.type.startsWith("image/")) {
+                val options = BitmapFactory.Options().apply { inSampleSize = PREVIEW_SAMPLE }
+                BitmapFactory.decodeByteArray(file.data, 0, file.data.size, options)?.asImageBitmap()
+            } else {
+                null
+            }
+        }
+    if (picture != null) {
+        Image(
+            bitmap = picture,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Crop,
+        )
     }
 }
 
@@ -159,6 +252,9 @@ private fun InputBar(content: @Composable () -> Unit) {
 }
 
 private const val MAX_LINES = 5
+
+/** A picture of an MMS is small, and the preview shows it in a corner. */
+private const val PREVIEW_SAMPLE = 4
 
 @Preview
 @Composable

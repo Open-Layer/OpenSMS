@@ -9,8 +9,8 @@
     <string name="role_rcs_body">Android does not offer them to other apps. If you use them now, turn them off in your current app first, or you could miss messages.</string>
     <string name="role_messages_title">Your messages stay on the phone</string>
     <string name="role_messages_body">You can go back to another app at any time without losing them.</string>
-    <string name="role_mms_title">It cannot send photos or write to groups</string>
-    <string name="role_mms_body">OpenSMS receives the photos and the messages of the groups (MMS), but it cannot send them yet. If you need to send them, keep your current app.</string>
+    <string name="role_mms_title">It cannot write to groups</string>
+    <string name="role_mms_body">OpenSMS receives and sends photos (MMS), and receives the messages of the groups, but it cannot write to a group yet. If you need that, keep your current app.</string>
     <string name="role_request">Set as default app</string>
     <string name="role_settings_body">If Android does not ask you, open the settings and choose OpenSMS as the SMS app.</string>
     <string name="role_settings">Open settings</string>
@@ -48,6 +48,12 @@
     <string name="attachment_file">File</string>
     <string name="attachment_open">Open</string>
     <string name="attachment_not_opened">The file could not be opened.</string>
+    <string name="attach">Attach files</string>
+    <string name="attach_size">%1$d KB</string>
+    <string name="attach_not_supported">An MMS cannot have this kind of file.</string>
+    <string name="attach_too_large">The file does not fit. The carrier accepts %1$d KB in a message.</string>
+    <string name="attach_unreadable">The file could not be read.</string>
+    <string name="mms_cost">Multimedia message · %1$d of %2$d KB</string>
     <string name="status_queued">Waiting to be sent</string>
     <string name="status_sending">Sending</string>
     <string name="status_sent">Sent</string>
