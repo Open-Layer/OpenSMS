@@ -119,6 +119,14 @@
     <string name="settings_privacy">Política de privacidad</string>
     <string name="settings_terms_page">https://opensms.app/es/terms</string>
     <string name="settings_privacy_page">https://opensms.app/es/privacy</string>
+    <string name="settings_help">Ayuda</string>
+    <string name="settings_diagnostics_detail">Datos técnicos para informar de un problema, sin tus mensajes</string>
+    <string name="diagnostics_title">Archivo de diagnóstico</string>
+    <string name="diagnostics_explanation">Estos son los datos técnicos de la app, para informar de un problema. No tiene tus mensajes, números de teléfono, nombres, claves ni direcciones. Nada sale del teléfono hasta que lo compartes o lo guardas. Está en inglés, para las personas que te ayudan.</string>
+    <string name="diagnostics_share">Compartir</string>
+    <string name="diagnostics_save">Guardar como archivo</string>
+    <string name="diagnostics_saved">El archivo se guardó.</string>
+    <string name="diagnostics_not_saved">No se pudo guardar el archivo.</string>
     <string name="call">Llamar</string>
     <string name="contacts_add">Añadir a contactos</string>
     <string name="no_app">Ninguna app de este teléfono puede hacerlo.</string>

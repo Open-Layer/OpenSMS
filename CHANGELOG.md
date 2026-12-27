@@ -16,6 +16,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - MMS in the API. A request with `multipart/form-data` sends photos and other files, `GET /v1/messages/{id}/attachments/{attachmentId}` downloads them, and the history has the MMS of the phone.
 - The event `message.received`: a webhook can receive each SMS and MMS that arrives, with its sender, its text, and the type and size of its files. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
 - Blocking numbers, from a conversation and from a list in the settings. It is the list of Android, so the phone app has the same numbers, and their calls do not arrive either.
+- Diagnostic file, in the settings: the technical data of the app, to report a problem. The user reads it on the phone, and then shares it or saves it. It never has messages, phone numbers, names, keys or addresses.
 
 ## [1.0.0]
 

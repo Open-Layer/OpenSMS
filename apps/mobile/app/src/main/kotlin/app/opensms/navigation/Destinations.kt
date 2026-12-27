@@ -47,6 +47,10 @@ data object Settings : NavKey
 @Serializable
 data object Blocked : NavKey
 
+/** The technical data that the user can share to report a problem. */
+@Serializable
+data object Diagnostics : NavKey
+
 /** The state of the API. */
 @Serializable
 data object Gateway : NavKey

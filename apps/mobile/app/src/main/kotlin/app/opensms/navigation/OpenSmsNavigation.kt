@@ -34,6 +34,7 @@ import app.opensms.feature.gateway.WebhooksScreen
 import app.opensms.feature.messaging.BlockedScreen
 import app.opensms.feature.messaging.ConversationScreen
 import app.opensms.feature.messaging.ConversationsScreen
+import app.opensms.feature.messaging.DiagnosticsScreen
 import app.opensms.feature.messaging.NewMessageScreen
 import app.opensms.feature.messaging.SearchScreen
 import app.opensms.feature.messaging.SettingsScreen
@@ -85,6 +86,7 @@ internal fun OpenSmsNavigation(
                     )
                 }
                 entry<Conversation> { ConversationScreen(it.id, it.text, it.foundSmsId, onBack = backStack::close) }
+                entry<Diagnostics> { DiagnosticsScreen(onBack = backStack::close) }
                 entry<Search> {
                     SearchScreen(
                         onOpen = { id, smsId -> backStack.open(Conversation(id, foundSmsId = smsId)) },
@@ -97,6 +99,7 @@ internal fun OpenSmsNavigation(
                         onBlocked = { backStack.open(Blocked) },
                         bar = { MainBar(Settings, backStack::switchTo) },
                         gateway = { GatewayGroup(gatewayLinks(backStack)) },
+                        onDiagnostics = { backStack.open(Diagnostics) },
                     )
                 }
                 entry<Blocked> { BlockedScreen(onBack = backStack::close) }

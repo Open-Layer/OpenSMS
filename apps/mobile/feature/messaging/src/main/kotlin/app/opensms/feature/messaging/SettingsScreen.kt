@@ -37,6 +37,7 @@ private class SettingsActions(
     val onContacts: () -> Unit,
     val onBlocked: () -> Unit,
     val onLink: (String) -> Unit,
+    val onDiagnostics: () -> Unit,
 )
 
 /**
@@ -44,6 +45,7 @@ private class SettingsActions(
  * @param onBlocked opens the blocked numbers.
  * @param bar the main one of the app, because this screen is one of its options.
  * @param gateway the settings of the API, which are in another module.
+ * @param onDiagnostics opens the diagnostic file.
  */
 @Composable
 fun SettingsScreen(
@@ -52,6 +54,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     bar: @Composable () -> Unit,
     gateway: @Composable () -> Unit,
+    onDiagnostics: () -> Unit,
 ) {
     val viewModel = hiltViewModel<SettingsViewModel>()
     val access by viewModel.access.collectAsStateWithLifecycle()
@@ -66,6 +69,7 @@ fun SettingsScreen(
             onContacts = { if (access.contacts) context.openAppSettings() else askForContacts() },
             onBlocked = onBlocked,
             onLink = context::openPage,
+            onDiagnostics = onDiagnostics,
         )
     SettingsLayout(version, access, blocked, actions, modifier, bar, gateway)
 }
@@ -104,6 +108,7 @@ private fun SettingsLayout(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) {
             MessageSettings(access, blocked, actions)
             gateway()
+            Help(actions.onDiagnostics)
             About(version, actions.onLink)
         }
     }
@@ -144,6 +149,19 @@ private fun MessageSettings(
                 onClick = actions.onBlocked,
             ) {}
         }
+    }
+}
+
+/** The app has no telemetry, so this is how the user gives technical data to who helps. */
+@Composable
+private fun Help(onDiagnostics: () -> Unit) {
+    SettingsGroup(stringResource(R.string.settings_help)) {
+        Setting(
+            title = stringResource(R.string.diagnostics_title),
+            detail = stringResource(R.string.settings_diagnostics_detail),
+            icon = R.drawable.ic_report,
+            onClick = onDiagnostics,
+        ) {}
     }
 }
 
@@ -190,7 +208,14 @@ private fun SettingsScreenPreview() {
             version = "0.1.0",
             access = Access(notifications = true, contacts = false),
             blocked = 2,
-            actions = SettingsActions(onNotifications = {}, onContacts = {}, onBlocked = {}, onLink = {}),
+            actions =
+                SettingsActions(
+                    onNotifications = {},
+                    onContacts = {},
+                    onBlocked = {},
+                    onLink = {},
+                    onDiagnostics = {},
+                ),
             bar = {},
             gateway = {},
         )

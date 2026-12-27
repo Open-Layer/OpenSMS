@@ -119,6 +119,14 @@
     <string name="settings_privacy">Privacy policy</string>
     <string name="settings_terms_page">https://opensms.app/terms</string>
     <string name="settings_privacy_page">https://opensms.app/privacy</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_diagnostics_detail">Technical data to report a problem, without your messages</string>
+    <string name="diagnostics_title">Diagnostic file</string>
+    <string name="diagnostics_explanation">This is the technical data of the app, to report a problem. It does not have your messages, phone numbers, names, keys or addresses. Nothing leaves the phone until you share it or save it. It is in English, for the people who help you.</string>
+    <string name="diagnostics_share">Share</string>
+    <string name="diagnostics_save">Save as a file</string>
+    <string name="diagnostics_saved">The file was saved.</string>
+    <string name="diagnostics_not_saved">The file could not be saved.</string>
     <string name="call">Call</string>
     <string name="contacts_add">Add to contacts</string>
     <string name="no_app">No app on this phone can do this.</string>
