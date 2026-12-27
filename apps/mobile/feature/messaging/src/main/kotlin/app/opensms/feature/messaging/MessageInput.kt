@@ -54,6 +54,7 @@ import app.opensms.core.model.SimCard
  * @param enabled `false` while the previous message is being accepted, or if there is nobody to send it to.
  * @param recipients how many people receive a separate message.
  * @param mms the files of the message, or `null` where the user cannot attach any.
+ * @param options what else the user decides about the message, above the text.
  */
 @Composable
 internal fun MessageInput(
@@ -66,18 +67,19 @@ internal fun MessageInput(
     onSend: () -> Unit,
     recipients: Int = 1,
     mms: MmsDraft? = null,
+    options: @Composable () -> Unit = {},
 ) {
     val parts by remember { derivedStateOf { countParts(draft.text.toString()) } }
     val empty by remember { derivedStateOf { draft.text.isBlank() } }
-    // Without files, there is nothing of an MMS to show.
-    val files = mms?.takeIf { it.files.isNotEmpty() }
+    val files = mms?.files.orEmpty()
     InputBar {
         if (simulated) Hint(stringResource(R.string.send_simulated))
+        options()
         InputHeader(sim, onSelectSim) {
-            // With files it is one MMS, whatever the length of the text.
-            if (files != null) MmsCost(files) else Cost(parts, recipients)
+            // It is one MMS, whatever the length of the text.
+            if (mms?.isMms == true) MmsCost(mms) else Cost(parts, recipients)
         }
-        if (files != null) DraftFiles(files.files, files.onRemove)
+        if (mms != null && files.isNotEmpty()) DraftFiles(files, mms.onRemove)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (mms != null) {
                 IconButton(onClick = mms.onAttach) {
@@ -92,7 +94,7 @@ internal fun MessageInput(
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
                 shape = RoundedCornerShape(24.dp),
             )
-            FilledIconButton(onClick = onSend, enabled = enabled && (!empty || files != null)) {
+            FilledIconButton(onClick = onSend, enabled = enabled && (!empty || files.isNotEmpty())) {
                 Icon(painterResource(R.drawable.ic_send), stringResource(R.string.send))
             }
         }
@@ -119,7 +121,13 @@ private fun InputHeader(
 /** The carrier charges an MMS in another way than an SMS, and refuses the ones that are too large. */
 @Composable
 private fun MmsCost(mms: MmsDraft) {
-    Hint(stringResource(R.string.mms_cost, (mms.bytes + KILOBYTE - 1) / KILOBYTE, mms.maxBytes / KILOBYTE))
+    Hint(
+        if (mms.files.isEmpty()) {
+            stringResource(R.string.message_mms)
+        } else {
+            stringResource(R.string.mms_cost, (mms.bytes + KILOBYTE - 1) / KILOBYTE, mms.maxBytes / KILOBYTE)
+        },
+    )
 }
 
 /** What the user attached, to see it and to take it away before sending. */

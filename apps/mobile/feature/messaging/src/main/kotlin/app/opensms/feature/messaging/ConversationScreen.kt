@@ -1,5 +1,6 @@
 package app.opensms.feature.messaging
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,9 +11,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.opensms.core.model.ContactNumber
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
@@ -117,7 +124,7 @@ fun ConversationScreen(
     ) {
         ConversationInput(
             viewModel = viewModel,
-            recipient = (state as? LoadState.Ready)?.value?.recipient,
+            recipients = (state as? LoadState.Ready)?.value?.writable.orEmpty(),
             draft = draft,
             snackbar = snackbar,
             sending = sending,
@@ -127,21 +134,21 @@ fun ConversationScreen(
 }
 
 /**
- * Where the user writes. With files, the message is an MMS. Without them, it is an SMS.
+ * Where the user writes. With files or in a group, the message is an MMS. If not, it is an SMS.
  *
  * @param send runs the block if no other message is being accepted, and tells the user if it is not accepted.
  */
 @Composable
 private fun ConversationInput(
     viewModel: ConversationViewModel,
-    recipient: MessageAddress?,
+    recipients: List<MessageAddress>,
     draft: TextFieldState,
     snackbar: SnackbarHostState,
     sending: Boolean,
     send: (suspend () -> Boolean) -> Unit,
 ) {
     val sim by viewModel.sim.collectAsStateWithLifecycle()
-    val files = rememberMmsDraft(sim.selected, snackbar)
+    val files = rememberMmsDraft(sim.selected, snackbar, group = recipients.size > 1)
     val attachments = hiltViewModel<AttachmentsViewModel>()
     MessageInput(
         draft = draft,
@@ -154,7 +161,7 @@ private fun ConversationInput(
             send {
                 val text = draft.text.toString()
                 val accepted =
-                    if (files.files.isEmpty()) viewModel.send(text) else attachments.send(recipient, text, sim.selected)
+                    if (files.isMms) attachments.send(recipients, text, sim.selected) else viewModel.send(text)
                 accepted.also { if (it) draft.clearText() }
             }
         },
@@ -186,7 +193,7 @@ private fun ConversationLayout(
         bottomBar = {
             when {
                 conversation == null -> Unit
-                conversation.recipient != null -> input()
+                conversation.writable.isNotEmpty() -> input()
                 conversation.group -> NoInput(R.string.send_group)
                 else -> NoInput(R.string.send_no_answer)
             }
@@ -219,25 +226,7 @@ private fun ConversationBar(
     onDeleteConversation: () -> Unit,
 ) {
     TopAppBar(
-        title = {
-            if (conversation != null) {
-                Column {
-                    Text(
-                        text = conversation.title ?: stringResource(R.string.unknown_sender),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    conversation.number?.let {
-                        Text(
-                            text = it,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-        },
+        title = { if (conversation != null) ConversationTitle(conversation) },
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
@@ -245,12 +234,23 @@ private fun ConversationBar(
         },
         actions = {
             val context = LocalContext.current
+            var showingPeople by rememberSaveable { mutableStateOf(false) }
+            if (showingPeople) PeopleDialog(conversation?.people.orEmpty(), onDismiss = { showingPeople = false })
             conversation?.recipient?.let { recipient ->
                 IconButton(onClick = { context.call(recipient) }) {
                     Icon(painterResource(R.drawable.ic_call), stringResource(R.string.call))
                 }
             }
             OverflowMenu { close ->
+                if (conversation?.group == true) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.group_see_people)) },
+                        onClick = {
+                            close()
+                            showingPeople = true
+                        },
+                    )
+                }
                 conversation?.unknownNumber?.let { number ->
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.contacts_add)) },
@@ -269,6 +269,54 @@ private fun ConversationBar(
                 )
             }
         },
+    )
+}
+
+/** Who the conversation is with, and below it the number of a contact or how many people a group has. */
+@Composable
+private fun ConversationTitle(conversation: ConversationState) {
+    val people = conversation.people.size
+    val detail =
+        if (people > 0) pluralStringResource(R.plurals.group_people, people, people) else conversation.number
+    Column {
+        Text(
+            text = conversation.title ?: stringResource(R.string.unknown_sender),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** Who receives what the user writes in a group. The title does not have room for all of them. */
+@Composable
+private fun PeopleDialog(
+    people: List<ContactNumber>,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_people_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                people.forEach { person ->
+                    Column {
+                        Text(person.name, style = MaterialTheme.typography.bodyLarge)
+                        if (person.name != person.number.value) {
+                            Text(person.number.value, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.group_close)) } },
     )
 }
 
@@ -316,6 +364,7 @@ private fun MessageList(
                 message = message,
                 // The list starts at the bottom, so the next message is the previous one in time.
                 previousDate = messages.getOrNull(index + 1)?.date,
+                sender = conversation.senderOf(message),
                 sim = conversation.sims[message.subscriptionId],
                 found = message.id == found,
                 mms = mms,
@@ -353,7 +402,10 @@ private fun ConversationScreenPreview() {
     val number = MessageAddress("+15555550100")
     MaterialTheme {
         ConversationLayout(
-            state = LoadState.Ready(ConversationState("Ana", number.value, messages, recipient = number)),
+            state =
+                LoadState.Ready(
+                    ConversationState("Ana", number.value, messages, recipient = number, writable = listOf(number)),
+                ),
             found = null,
             onBack = {},
             onLoadMore = {},

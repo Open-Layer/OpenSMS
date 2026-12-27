@@ -38,11 +38,15 @@ class OutgoingMms(
  *
  * @property maxBytes of the whole message.
  * @property maxImageWidth in pixels. The side that is longer can use the larger of the two limits.
+ * @property groups whether a message can have several recipients who see each other.
+ * @property maxRecipients of one message.
  */
 data class MmsLimits(
     val maxBytes: Int = DEFAULT_BYTES,
     val maxImageWidth: Int = DEFAULT_WIDTH,
     val maxImageHeight: Int = DEFAULT_HEIGHT,
+    val groups: Boolean = true,
+    val maxRecipients: Int = Int.MAX_VALUE,
 ) {
     private companion object {
         /** What Android uses when the carrier does not say anything. */

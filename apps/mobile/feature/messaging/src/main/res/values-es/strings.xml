@@ -9,8 +9,8 @@
     <string name="role_rcs_body">Android no los ofrece a otras apps. Si los usas ahora, desactívalos antes en tu app actual, o podrías dejar de recibir mensajes.</string>
     <string name="role_messages_title">Tus mensajes se quedan en el teléfono</string>
     <string name="role_messages_body">Puedes volver a otra app cuando quieras sin perderlos.</string>
-    <string name="role_mms_title">No puede escribir a grupos</string>
-    <string name="role_mms_body">OpenSMS recibe y envía fotos (MMS), y recibe los mensajes de los grupos, pero todavía no puede escribir a un grupo. Si lo necesitas, sigue con tu app actual.</string>
+    <string name="role_mms_title">Las fotos y los grupos son mensajes multimedia</string>
+    <string name="role_mms_body">OpenSMS los recibe y los envía (MMS) a través de tu operadora. Necesitan datos móviles, y tu operadora puede cobrarlos aparte de los SMS.</string>
     <string name="role_request">Usar como predeterminada</string>
     <string name="role_settings_body">Si Android no te pregunta, abre los ajustes y elige OpenSMS como app de SMS.</string>
     <string name="role_settings">Abrir ajustes</string>
@@ -75,7 +75,7 @@
     <string name="sim_number">SIM %1$d</string>
     <string name="send_simulated">Versión de prueba: los mensajes no se envían de verdad.</string>
     <string name="send_not_accepted">No se pudo guardar el mensaje. Inténtalo de nuevo.</string>
-    <string name="send_group">OpenSMS no puede escribir a grupos.</string>
+    <string name="send_group">No se puede escribir a este grupo, porque alguien en él no tiene un número de teléfono.</string>
     <string name="send_no_answer">No se puede responder a este remitente.</string>
     <string name="send_again">Enviar otra vez</string>
     <string name="send_again_title">¿Enviar otra vez este mensaje?</string>
@@ -128,6 +128,17 @@
     <string name="new_message_remove">Quitar</string>
     <string name="new_message_unknown">No está entre tus contactos. Escribe un número de teléfono.</string>
     <string name="send_separately">Cada persona recibe su propio mensaje. En total, %1$d SMS.</string>
+    <string name="group_write">Escribir como grupo</string>
+    <string name="group_write_on">Un solo mensaje multimedia para todos. Ven los números de los demás, y las respuestas llegan a todos.</string>
+    <string name="group_write_off">No saben de las demás personas, y cada respuesta te llega solo a ti.</string>
+    <string name="group_see_people">Ver quién está en el grupo</string>
+    <string name="group_people_title">Personas del grupo</string>
+    <string name="group_close">Cerrar</string>
+    <plurals name="group_people">
+        <item quantity="one">%d persona</item>
+        <item quantity="many">%d personas</item>
+        <item quantity="other">%d personas</item>
+    </plurals>
     <plurals name="send_parts">
         <item quantity="one">Usa %d SMS</item>
         <item quantity="many">Usa %d SMS</item>

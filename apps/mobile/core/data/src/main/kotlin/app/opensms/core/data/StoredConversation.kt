@@ -48,6 +48,16 @@ internal fun <T> ContentResolver.readConversations(
     }
 }
 
+/** @return whether the conversation has several people. It does not read who they are, so it is a quick query. */
+internal fun ContentResolver.isGroup(conversationId: Long): Boolean =
+    read(CONVERSATIONS, arrayOf(Threads.RECIPIENT_IDS), "${Threads._ID} = $conversationId", null).use { cursor ->
+        cursor
+            .rows { string(Threads.RECIPIENT_IDS) }
+            .firstOrNull()
+            ?.trim()
+            ?.contains(' ') == true
+    }
+
 private fun ContentResolver.readAddresses(): Map<Long, MessageAddress> =
     read(ADDRESSES, null, null, null).use { cursor ->
         cursor

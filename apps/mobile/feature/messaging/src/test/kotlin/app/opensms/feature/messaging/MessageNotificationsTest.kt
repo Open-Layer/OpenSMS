@@ -49,7 +49,7 @@ class MessageNotificationsTest {
     private val messaging = FakeMessaging(application)
     private val messages = messaging.repositories.messages
     private val notifications =
-        MessageNotifications(application, messages, ContactNames(application), messaging.sender)
+        MessageNotifications(application, messages, ContactNames(application), messaging.sender, messaging.mms)
 
     @Before
     fun addContact() {
@@ -256,11 +256,35 @@ class MessageNotificationsTest {
         runTest {
             val store = MmsStore(application)
             val id = checkNotNull(store.saveNotice(notice("a")))
-            store.setDownload(id, MmsDownload.FAILED, System.currentTimeMillis())
 
-            notifications.onMmsStored(id)
+            notifications.onMmsStored(checkNotNull(store.setFailed(id, MmsDownload.FAILED, System.currentTimeMillis())))
 
             assertEquals(listOf(application.getString(R.string.notification_mms_failed)), current().texts())
+        }
+
+    @Test
+    fun `the notification of a group says who writes, and its answer goes to everyone`() =
+        runTest {
+            val group = listOf(MessageAddress(ANA), MessageAddress(LUIS))
+            val store = MmsStore(application)
+            val me = MessageAddress("+15555550199")
+            val now = System.currentTimeMillis()
+            listOf(group[0] to "Lunch?", group[1] to "Yes").forEachIndexed { index, (writer, text) ->
+                val parts = listOf(MmsPart("text/plain", null, text = text))
+                val mms = IncomingMms(writer, listOf(me) + (group - writer), null, 0, messageId = text, parts)
+                val id = checkNotNull(store.saveDownloaded(noticeId = 0, mms, now + index * 1_000, own = listOf(me)))
+                notifications.onMmsStored(id)
+            }
+
+            assertEquals(listOf("Ana", LUIS) to listOf("Lunch?", "Yes"), current().senders() to current().texts())
+            assertTrue(current().style().isGroupConversation)
+            assertEquals("Ana, $LUIS", current().style().conversationTitle.toString())
+
+            reply("See you there")
+
+            val sent = messaging.sentMms.single()
+            assertEquals(group.toSet() to "See you there", sent.recipients.toSet() to sent.text)
+            assertEquals(0, messaging.sent.size)
         }
 
     private fun notice(id: String) =

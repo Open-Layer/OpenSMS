@@ -51,7 +51,7 @@ class FakeMessaging(
             mmsSends.limits = value
         }
     val downloads = RecordingDownloads()
-    val downloader = MmsDownloader(IncomingMmsRecorder(mmsStore, downloads, emptySet(), clock))
+    val downloader = MmsDownloader(IncomingMmsRecorder(mmsStore, downloads, emptySet(), sims, clock))
 
     /** Where the results of the MMS arrive, as when Android reports them. */
     val mmsHandler: MmsSendHandler get() = mmsOutbox

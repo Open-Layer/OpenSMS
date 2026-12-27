@@ -137,6 +137,4 @@ class MessageHistory
             dateColumn: String,
             idColumn: String,
         ) = "$dateColumn < $date OR ($dateColumn = $date AND $idColumn < ${id.toLong()})"
-
-        private val Conversation.isGroup: Boolean get() = recipients.size > 1
     }

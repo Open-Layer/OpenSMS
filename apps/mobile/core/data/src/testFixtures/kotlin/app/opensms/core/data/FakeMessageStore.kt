@@ -42,7 +42,8 @@ class FakeMessageStore : ContentProvider() {
                 "cl TEXT, cid TEXT, chset INTEGER, text TEXT)",
             "CREATE TABLE addr (_id INTEGER PRIMARY KEY, msg_id INTEGER, address TEXT, type INTEGER, charset INTEGER)",
             "CREATE TABLE canonical_addresses (_id INTEGER PRIMARY KEY, address TEXT)",
-            "CREATE TABLE groups (_id INTEGER, recipient_ids TEXT, date INTEGER)",
+            // Its messages are only the MMS, and the ones that a test adds without content.
+            "CREATE TABLE groups (_id INTEGER, recipient_ids TEXT, date INTEGER, others INTEGER DEFAULT 0)",
             // The dates of the MMS are in seconds.
             "CREATE VIEW threads AS SELECT a._id AS _id, a._id AS recipient_ids, " +
                 "(SELECT body FROM sms WHERE thread_id = a._id ORDER BY date DESC LIMIT 1) AS snippet, " +
@@ -52,7 +53,10 @@ class FakeMessageStore : ContentProvider() {
                 "NOT EXISTS (SELECT 1 FROM pdu WHERE thread_id = a._id AND read = 0) AS read, " +
                 "(SELECT COUNT(*) FROM sms WHERE thread_id = a._id) + " +
                 "(SELECT COUNT(*) FROM pdu WHERE thread_id = a._id) AS message_count FROM canonical_addresses a " +
-                "UNION ALL SELECT _id, recipient_ids, NULL, 0, date, 1, 1 FROM groups",
+                "UNION ALL SELECT g._id, g.recipient_ids, NULL, 0, " +
+                "MAX(g.date, COALESCE((SELECT MAX(date) * 1000 FROM pdu WHERE thread_id = g._id), 0)), " +
+                "NOT EXISTS (SELECT 1 FROM pdu WHERE thread_id = g._id AND read = 0), " +
+                "g.others + (SELECT COUNT(*) FROM pdu WHERE thread_id = g._id) FROM groups g",
         ).forEach(database::execSQL)
         return true
     }
@@ -65,10 +69,11 @@ class FakeMessageStore : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         check(!failQueries) { "Query rejected by the test" }
-        // Android asks for the conversation of a number, and creates it if it does not exist.
+        // Android asks for the conversation of one or several numbers, and creates it if it does not exist.
         if (uri.lastPathSegment == "threadID") {
-            val recipient = requireNotNull(uri.getQueryParameters("recipient").singleOrNull()) { "One recipient" }
-            return MatrixCursor(arrayOf("_id")).apply { addRow(arrayOf(threadId(recipient))) }
+            val recipients = uri.getQueryParameters("recipient")
+            val id = recipients.singleOrNull()?.let(::threadId) ?: groupId(recipients)
+            return MatrixCursor(arrayOf("_id")).apply { addRow(arrayOf(id)) }
         }
         val table = if (uri.getBooleanQueryParameter("simple", false)) "threads" else table(uri)
         return database.query(table, projection, where(uri, selection), selectionArgs, null, null, sortOrder)
@@ -146,8 +151,29 @@ class FakeMessageStore : ContentProvider() {
                 put("_id", GROUP_ID)
                 put("recipient_ids", "${threadId(first)} ${threadId(second)}")
                 put("date", date)
+                put("others", 1)
             }
         database.insertOrThrow("groups", null, values)
+    }
+
+    /** The order of the people does not matter: they are the same group. */
+    private fun groupId(recipients: List<String>): Long {
+        check(recipients.isNotEmpty()) { "A conversation needs someone" }
+        val people = recipients.map(::threadId).sorted().joinToString(" ")
+        val existing =
+            database.query("groups", arrayOf("_id"), "recipient_ids = ?", arrayOf(people), null, null, null).use {
+                if (it.moveToFirst()) it.getLong(0) else null
+            }
+        if (existing != null) return existing
+        val id = GROUP_ID + 1 + database.compileStatement("SELECT COUNT(*) FROM groups").simpleQueryForLong()
+        val values =
+            ContentValues().apply {
+                put("_id", id)
+                put("recipient_ids", people)
+                put("date", 0)
+            }
+        database.insertOrThrow("groups", null, values)
+        return id
     }
 
     private fun threadId(address: String): Long {

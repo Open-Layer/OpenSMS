@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.provider.Telephony.Mms
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.model.Attachment
+import app.opensms.core.model.Conversation
 import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
@@ -34,56 +35,99 @@ class MmsStoreTest {
     private val now = System.currentTimeMillis()
 
     @Test
-    fun `a notice is a message that is being downloaded, in the conversation of its sender`() =
+    fun `while a message is downloaded, its notice is in no conversation`() =
         runTest {
             val id = checkNotNull(store.saveNotice(notice()))
 
             val notice = checkNotNull(store.notice(id))
             assertEquals(listOf(LOCATION, "T17", 2), notice.run { listOf(location, transactionId, subscriptionId) })
+            assertEquals(emptyList<Conversation>(), repositories.messages.conversations().first())
+        }
+
+    @Test
+    fun `a notice that arrives again does not start another download while the first one is going`() =
+        runTest {
+            store.saveNotice(notice())
+
+            assertNull(store.saveNotice(notice()))
+
+            // After a failure, the notice of the carrier is the moment to try again.
+            val failed = checkNotNull(store.setFailed(checkNotNull(onlyNotice()), MmsDownload.FAILED, now))
+            assertEquals(failed, store.saveNotice(notice()))
+            assertEquals(1, messages().size)
+        }
+
+    @Test
+    fun `a download that fails is in the conversation with its sender, and the user sees how it goes`() =
+        runTest {
+            val hidden = checkNotNull(store.saveNotice(notice()))
+
+            val id = checkNotNull(store.setFailed(hidden, MmsDownload.FAILED, now))
+
             val conversation =
                 repositories.messages
                     .conversations()
                     .first()
                     .single()
             assertEquals(listOf(ANA), conversation.recipients)
-            val message = messages(conversation.id).single()
-            assertEquals(listOf(MmsDownload.DOWNLOADING, null, true), message.run { listOf(download, text, incoming) })
             assertEquals(conversation.id, repositories.messages.conversationOfMms(id))
-        }
-
-    @Test
-    fun `a notice that arrives again does not start another download while the first one is going`() =
-        runTest {
-            val id = checkNotNull(store.saveNotice(notice()))
-
-            assertNull(store.saveNotice(notice()))
-
-            // After a failure, the notice of the carrier is the moment to try again.
-            store.setDownload(id, MmsDownload.FAILED, now)
-            assertEquals(id, store.saveNotice(notice()))
-            assertEquals(1, messages().size)
-        }
-
-    @Test
-    fun `the user sees what happened with a download`() =
-        runTest {
-            val id = checkNotNull(store.saveNotice(notice()))
-
-            store.setDownload(id, MmsDownload.FAILED, now)
-            assertEquals(MmsDownload.FAILED, messages().single().download)
-            store.setDownload(id, MmsDownload.EXPIRED, now)
+            val message = messages().single()
+            assertEquals(
+                listOf(id, MmsDownload.FAILED, null, true),
+                message.run {
+                    listOf(this.id.value, download, text, incoming)
+                },
+            )
+            assertNull(store.notice(hidden))
+            assertEquals(LOCATION to 2, checkNotNull(store.notice(id)).run { location to subscriptionId })
+            // The user tries again. Now the notice stays where it is.
+            store.setDownloading(id, now)
+            assertEquals(MmsDownload.DOWNLOADING, messages().single().download)
+            assertEquals(id, store.setFailed(id, MmsDownload.EXPIRED, now))
             assertEquals(MmsDownload.EXPIRED, messages().single().download)
             // A download that started long ago is not going anymore: the app was stopped before the result.
-            store.setDownload(id, MmsDownload.DOWNLOADING, now - 3_600_000)
+            store.setDownloading(id, now - 3_600_000)
             assertEquals(MmsDownload.FAILED, messages().single().download)
+            assertNull(store.setFailed(999, MmsDownload.FAILED, now))
         }
 
     @Test
-    fun `a notice of a message that the carrier does not keep anymore is expired`() =
+    fun `the downloads that nobody finished can be found`() =
         runTest {
-            checkNotNull(store.saveNotice(notice(expiresAt = now - 1_000)))
+            val going = checkNotNull(store.saveNotice(notice()))
+            val lost = checkNotNull(store.saveNotice(notice(location = "lost")))
+            store.setDownloading(going, now)
+            store.setDownloading(lost, now - 3_600_000)
+            // The user already sees this one.
+            store.setFailed(checkNotNull(store.saveNotice(notice(location = "seen"))), MmsDownload.FAILED, now)
 
-            assertEquals(MmsDownload.EXPIRED, messages().single().download)
+            assertEquals(listOf(lost), store.abandoned(now))
+        }
+
+    @Test
+    fun `a message of a group does not touch the conversation with the person who wrote it`() =
+        runTest {
+            store.saveDownloaded(checkNotNull(store.saveNotice(notice())), mms(), now - 60_000)
+            val alone =
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .single()
+            repositories.messages.markRead(alone.id)
+            val before = repositories.messages.conversation(alone.id).first()
+
+            val noticeId = checkNotNull(store.saveNotice(notice(location = "b")))
+            assertEquals(before, repositories.messages.conversation(alone.id).first())
+            store.saveDownloaded(noticeId, groupMms("2", ANA, "Hi all"), now, own = listOf(ME))
+
+            assertEquals(before, repositories.messages.conversation(alone.id).first())
+            assertEquals(
+                2,
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .size,
+            )
         }
 
     @Test
@@ -133,7 +177,7 @@ class MmsStoreTest {
 
             provider.failInserts = false
             assertNotNull(store.notice(noticeId))
-            assertEquals(listOf(MmsDownload.DOWNLOADING), messages().map { it.download })
+            assertEquals(emptyList<Conversation>(), repositories.messages.conversations().first())
         }
 
     @Test
@@ -152,6 +196,72 @@ class MmsStoreTest {
             assertEquals(listOf("Fotos de la feria ñ\n$TEXT"), unseen.map { it.text })
             repositories.messages.markRead(conversation.id)
             assertEquals(emptyList<Message>(), repositories.messages.unseen(conversation.id, limit = 10))
+        }
+
+    @Test
+    fun `a message of a group goes to the conversation of the group, and says who wrote it`() =
+        runTest {
+            val first = checkNotNull(store.saveNotice(notice()))
+            store.saveDownloaded(first, groupMms("1", ANA, "Hi all"), now, own = listOf(ME))
+            // The notice of the second one was in the conversation with Luis, which is empty again.
+            val second = checkNotNull(store.saveNotice(notice(sender = LUIS, location = "b")))
+            store.saveDownloaded(second, groupMms("2", LUIS, "Hi Ana"), now + 1_000, own = listOf(ME))
+
+            val group =
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .single()
+            assertEquals(setOf(ANA, LUIS), group.recipients.toSet())
+            assertEquals(setOf(ANA, LUIS), group.writable.toSet())
+            assertNull(group.recipient)
+            assertEquals(listOf(LUIS to "Hi Ana", ANA to "Hi all"), messages(group.id).map { it.sender to it.text })
+            assertEquals(listOf(LUIS, ANA), repositories.messages.unseen(group.id, limit = 9).map { it.sender })
+            // What the user writes to the same people is in the same conversation, and has no sender.
+            store.addOutgoing(StoredOutgoing(listOf(LUIS, ANA), "Hi!", emptyList(), null), now + 2_000)
+            assertEquals(listOf(null, LUIS, ANA), messages(group.id).map { it.sender })
+            assertEquals(group.id, repositories.messages.conversationWith(listOf(ANA, LUIS)))
+        }
+
+    @Test
+    fun `in a conversation with one person, the messages do not repeat who wrote them`() =
+        runTest {
+            store.saveDownloaded(checkNotNull(store.saveNotice(notice())), mms(), now)
+
+            assertNull(messages().single().sender)
+        }
+
+    @Test
+    fun `the list of conversations can show the text of the last MMS`() =
+        runTest {
+            val last = ConversationMms(application)
+            store.saveDownloaded(
+                checkNotNull(store.saveNotice(notice())),
+                groupMms("1", ANA, "Hi all"),
+                now,
+                listOf(ME),
+            )
+            val group =
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .single()
+
+            assertNull(last[group])
+            assertEquals(true, last.load(listOf(group)))
+            assertEquals("Hi all", last[group]?.text)
+            assertEquals(false, last.load(listOf(group)))
+
+            store.addOutgoing(StoredOutgoing(group.recipients, "Bye", emptyList(), null), now + 5_000)
+            val later =
+                repositories.messages
+                    .conversations()
+                    .first()
+                    .single()
+            last.load(listOf(later))
+            assertEquals("Bye", last[later]?.text)
+            // With an SMS at the end, Android already gives its text.
+            assertNull(last[later.copy(snippet = "an SMS")])
         }
 
     @Test
@@ -208,6 +318,11 @@ class MmsStoreTest {
             assertEquals(listOf("first"), messages().map { it.text })
         }
 
+    private fun onlyNotice(): Long? =
+        application.contentResolver
+            .read(Mms.CONTENT_URI, arrayOf(Mms._ID), null, null)
+            .use { cursor -> cursor.rows { getLong(0) }.singleOrNull() }
+
     private suspend fun messages(conversationId: Long? = null): List<Message> {
         val id =
             conversationId ?: repositories.messages
@@ -244,8 +359,25 @@ class MmsStoreTest {
         return checkNotNull(found).use { cursor -> cursor.rows { MessageAddress(getString(0)) }.toList() }
     }
 
-    private fun notice(expiresAt: Long = now + 172_800_000) =
-        MmsNotice(ANA, LOCATION, "T17", expiresAt = expiresAt, receivedAt = now, subscriptionId = 2)
+    private fun notice(
+        expiresAt: Long = now + 172_800_000,
+        sender: MessageAddress = ANA,
+        location: String = LOCATION,
+    ) = MmsNotice(sender, location, "T17", expiresAt = expiresAt, receivedAt = now, subscriptionId = 2)
+
+    /** From one of the two people of the group to the other one and the user. */
+    private fun groupMms(
+        id: String,
+        sender: MessageAddress,
+        text: String,
+    ) = IncomingMms(
+        sender = sender,
+        recipients = listOf(ME, if (sender == ANA) LUIS else ANA),
+        subject = null,
+        sentAt = now,
+        messageId = id,
+        parts = listOf(MmsPart("text/plain", null, text = text)),
+    )
 
     private fun mms() =
         IncomingMms(
@@ -265,6 +397,8 @@ class MmsStoreTest {
 
     private companion object {
         val ANA = MessageAddress("+15555550100")
+        val LUIS = MessageAddress("+15555550101")
+        val ME = MessageAddress("+15555550199")
         const val LOCATION = "http://mmsc.example.com/mms?id=AB12"
         const val TEXT = "Hola, ¿cómo estás? 😀"
         val IMAGE = byteArrayOf(-1, -40, -1, -32, 0, 16, 74, 70, 73, 70, 0, 1)

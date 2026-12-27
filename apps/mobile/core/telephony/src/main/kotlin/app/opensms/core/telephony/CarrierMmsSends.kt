@@ -36,6 +36,8 @@ class CarrierMmsSends
                     maxBytes = values.positive(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE) ?: usual.maxBytes,
                     maxImageWidth = values.positive(SmsManager.MMS_CONFIG_MAX_IMAGE_WIDTH) ?: usual.maxImageWidth,
                     maxImageHeight = values.positive(SmsManager.MMS_CONFIG_MAX_IMAGE_HEIGHT) ?: usual.maxImageHeight,
+                    groups = values?.getBoolean(SmsManager.MMS_CONFIG_GROUP_MMS_ENABLED, usual.groups) ?: usual.groups,
+                    maxRecipients = values.positive(SmsManager.MMS_CONFIG_RECIPIENT_LIMIT) ?: usual.maxRecipients,
                 )
             } catch (e: RuntimeException) {
                 Log.w(TAG, "The limits of the carrier are not available: ${e.javaClass.simpleName}")

@@ -30,7 +30,7 @@ class MmsOutboxTest {
     @Test
     fun `a message with a file is stored, handed to Android once, and sent`() =
         runTest {
-            assertTrue(messaging.mms.send(ANA, "Look", listOf(photo), sim = null))
+            assertTrue(messaging.mms.send(listOf(ANA), "Look", listOf(photo), sim = null))
 
             val handed = messaging.mmsSends.sent.single()
             assertEquals(listOf(listOf(ANA), "Look"), handed.run { listOf(recipients, text) })
@@ -50,7 +50,7 @@ class MmsOutboxTest {
     @Test
     fun `a message that the carrier refuses is failed, and only the user can send it again`() =
         runTest {
-            messaging.mms.send(ANA, "Look", listOf(photo), sim = null)
+            messaging.mms.send(listOf(ANA), "Look", listOf(photo), sim = null)
             val id = messages().single().id
 
             messaging.mmsHandler.onSent(id.value, FailureReason.NO_SERVICE)
@@ -70,7 +70,7 @@ class MmsOutboxTest {
         runTest {
             messaging.mmsSends.handover = Handover.Rejected(FailureReason.NOT_ALLOWED)
 
-            assertTrue(messaging.mms.send(ANA, "Look", listOf(photo), sim = null))
+            assertTrue(messaging.mms.send(listOf(ANA), "Look", listOf(photo), sim = null))
 
             assertEquals(MessageStatus.FAILED, messages().single().status)
         }
@@ -78,12 +78,12 @@ class MmsOutboxTest {
     @Test
     fun `nothing is stored or sent without the messaging role, without content, or if the store fails`() =
         runTest {
-            assertFalse(messaging.mms.send(ANA, " ", emptyList(), sim = null))
+            assertFalse(messaging.mms.send(listOf(ANA), " ", emptyList(), sim = null))
             messaging.loseRole()
-            assertFalse(messaging.mms.send(ANA, "Look", listOf(photo), sim = null))
+            assertFalse(messaging.mms.send(listOf(ANA), "Look", listOf(photo), sim = null))
             messaging.holdRole()
             provider.failInserts = true
-            assertFalse(messaging.mms.send(ANA, "Look", listOf(photo), sim = null))
+            assertFalse(messaging.mms.send(listOf(ANA), "Look", listOf(photo), sim = null))
 
             assertEquals(0, messaging.mmsSends.sent.size)
             assertEquals(
@@ -98,7 +98,7 @@ class MmsOutboxTest {
     @Test
     fun `a message of only files has no text`() =
         runTest {
-            messaging.mms.send(ANA, "", listOf(photo), sim = null)
+            messaging.mms.send(listOf(ANA), "", listOf(photo), sim = null)
 
             assertEquals(
                 null,

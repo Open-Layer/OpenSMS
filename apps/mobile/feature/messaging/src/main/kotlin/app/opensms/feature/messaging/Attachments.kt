@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.opensms.core.model.Attachment
+import app.opensms.core.model.Message
+import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.OutgoingAttachment
 
 /**
@@ -94,6 +96,16 @@ private fun FileChip(
         }
     }
 }
+
+/** What a message without text is, in a few words. */
+@StringRes
+internal fun Message?.kind(): Int =
+    when {
+        this == null -> R.string.message_mms
+        download == MmsDownload.DOWNLOADING -> R.string.mms_downloading
+        download != null -> R.string.notification_mms_failed
+        else -> attachments.firstOrNull()?.kind() ?: R.string.message_mms
+    }
 
 /** What an attachment is, in a word. */
 @StringRes

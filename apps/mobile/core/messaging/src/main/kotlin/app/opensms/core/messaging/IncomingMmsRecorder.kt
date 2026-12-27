@@ -4,12 +4,14 @@ import android.util.Log
 import app.opensms.core.data.MmsStore
 import app.opensms.core.data.StoredNotice
 import app.opensms.core.model.IncomingMms
+import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
 import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.MmsNotice
 import app.opensms.core.telephony.IncomingMmsHandler
 import app.opensms.core.telephony.MmsDownloads
 import app.opensms.core.telephony.MmsRequest
+import app.opensms.core.telephony.SimCards
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import javax.inject.Inject
@@ -26,38 +28,49 @@ internal class IncomingMmsRecorder
         private val store: MmsStore,
         private val downloads: MmsDownloads,
         private val listeners: Set<@JvmSuppressWildcards IncomingMessageListener>,
+        private val sims: SimCards,
         private val clock: Clock,
     ) : IncomingMmsHandler {
         override suspend fun onNotice(notice: MmsNotice) {
-            val id = guarded { store.saveNotice(notice) } ?: return
-            if (!download(id)) announce(id)
+            guarded { store.saveNotice(notice) }?.let { start(it) }?.let { announce(it) }
+            // Something can also have stopped the app since the last start.
+            resume()
+        }
+
+        /** Asks again for the messages whose download did not have any result. */
+        suspend fun resume() {
+            guarded { store.abandoned(clock.millis()) }.orEmpty().forEach { id -> start(id)?.let { announce(it) } }
         }
 
         /**
-         * Asks the carrier for the message of a notice. Also when the user wants to try again.
+         * Asks the carrier for the message of a notice that the user sees.
          *
          * @return whether the download started. Its result arrives later.
          */
-        suspend fun download(noticeId: Long): Boolean =
-            guarded {
-                val notice = store.notice(noticeId) ?: return@guarded false
-                val expired = notice.expiresAt in 1..<clock.millis()
-                // Before asking, so that the screen never shows a failure that is not one yet.
-                if (!expired) store.setDownload(noticeId, MmsDownload.DOWNLOADING, clock.millis())
-                val started = !expired && downloads.start(notice.toRequest())
-                if (!started) {
-                    val result = if (expired) MmsDownload.EXPIRED else MmsDownload.FAILED
-                    store.setDownload(noticeId, result, clock.millis())
-                }
-                started
-            } ?: false
+        suspend fun tryAgain(noticeId: Long): Boolean =
+            guarded { store.notice(noticeId) } != null && start(noticeId) == null
+
+        /** @return `null` if the download started. If not, the identifier of the notice that the user sees. */
+        private suspend fun start(noticeId: Long): Long? {
+            val notice = guarded { store.notice(noticeId) } ?: return null
+            val expired = notice.expiresAt in 1..<clock.millis()
+            // Before asking, so that the screen never shows a failure that is not one yet.
+            if (!expired) guarded { store.setDownloading(noticeId, clock.millis()) }
+            val started = !expired && guarded { downloads.start(notice.toRequest()) } == true
+            return if (started) null else fail(noticeId, if (expired) MmsDownload.EXPIRED else MmsDownload.FAILED)
+        }
+
+        private suspend fun fail(
+            noticeId: Long,
+            result: MmsDownload,
+        ): Long? = guarded { store.setFailed(noticeId, result, clock.millis()) }
 
         override suspend fun onDownloaded(
             noticeId: Long,
             mms: IncomingMms,
         ) {
             val notice = guarded { store.notice(noticeId) }
-            val stored = guarded { Stored(store.saveDownloaded(noticeId, mms, clock.millis())) }
+            val stored = guarded { Stored(store.saveDownloaded(noticeId, mms, clock.millis(), ownNumbers())) }
             if (stored == null) return onDownloadFailed(noticeId, again = true)
             // Also if the store already had the message: the carrier repeats the notice until the phone answers.
             if (notice != null) guarded { downloads.confirm(notice.toRequest()) }
@@ -68,10 +81,12 @@ internal class IncomingMmsRecorder
             noticeId: Long,
             again: Boolean,
         ) {
-            val result = if (again) MmsDownload.FAILED else MmsDownload.EXPIRED
-            guarded { store.setDownload(noticeId, result, clock.millis()) }
-            announce(noticeId)
+            fail(noticeId, if (again) MmsDownload.FAILED else MmsDownload.EXPIRED)?.let { announce(it) }
         }
+
+        /** Many carriers do not write the number in the SIM. */
+        private fun ownNumbers(): List<MessageAddress> =
+            sims.details().mapNotNull { sim -> sim.number?.takeIf { it.isNotBlank() }?.let(::MessageAddress) }
 
         /** The user has to know that there is a message, also when it could not be downloaded. */
         private suspend fun announce(mmsId: Long) = listeners.forEach { guarded { it.onMmsStored(mmsId) } }
@@ -97,12 +112,15 @@ internal class IncomingMmsRecorder
             }
     }
 
-/** Lets the user ask again for an MMS that the phone could not download. */
+/** Asks again for the MMS that the phone could not download. */
 class MmsDownloader
     @Inject
     internal constructor(
         private val recorder: IncomingMmsRecorder,
     ) {
         /** @return whether the download started. Its result changes the message in the store. */
-        suspend fun tryAgain(id: MessageId): Boolean = id.type == MessageId.Type.MMS && recorder.download(id.value)
+        suspend fun tryAgain(id: MessageId): Boolean = id.type == MessageId.Type.MMS && recorder.tryAgain(id.value)
+
+        /** Continues with the downloads that something interrupted, for example a restart of the phone. */
+        suspend fun resume() = recorder.resume()
     }

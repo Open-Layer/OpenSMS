@@ -11,6 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 - Receiving MMS. The phone downloads each message when the carrier announces it, and the conversation shows its text, its photos and its other files. If the download fails, the user can try again.
 - Sending MMS from a conversation: photos, videos, sounds and contacts. A photo is made smaller if the carrier needs it, and the app says before sending if a file does not fit or cannot go.
+- Conversations of groups. Each message says who wrote it, and the answers go to everyone, also from the notification. When the user writes to several people, they choose between separate messages and a group.
+- The list of conversations shows the text of the last MMS.
 
 ## [1.0.0]
 

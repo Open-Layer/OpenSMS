@@ -1,6 +1,7 @@
 package app.opensms.feature.messaging
 
 import app.opensms.core.data.ContactNames
+import app.opensms.core.data.ConversationMms
 import app.opensms.core.data.ConversationSims
 import app.opensms.core.messaging.MessageSender
 import app.opensms.core.model.Conversation
@@ -9,12 +10,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transformLatest
 import javax.inject.Inject
 
-/** Adds to the conversations what Android does not include in their list: the names and the SIMs. */
+/** Adds to the conversations what Android does not include in their list: the names, the SIMs and the last MMS. */
 internal class ConversationDetails
     @Inject
     constructor(
         private val contacts: ContactNames,
         private val sims: ConversationSims,
+        private val mms: ConversationMms,
         private val sender: MessageSender,
     ) {
         /**
@@ -29,8 +31,11 @@ internal class ConversationDetails
                 val cards = sender.simsByIdentifier()
                 all.chunked(SCREEN).forEachIndexed { index, chunk ->
                     val names = contacts.load(chunk.flatMap { it.recipients })
-                    val loaded = (cards.isNotEmpty() && sims.load(chunk)) || names
-                    if (loaded || index == 0) emit(all.map { it.withNames(contacts).copy(sim = cards[sims[it.id]]) })
+                    val messages = mms.load(chunk)
+                    val loaded = (cards.isNotEmpty() && sims.load(chunk)) || names || messages
+                    if (loaded || index == 0) {
+                        emit(all.map { it.withNames(contacts).copy(sim = cards[sims[it.id]], lastMms = mms[it]) })
+                    }
                 }
             }
 

@@ -116,18 +116,19 @@ class MmsSender
         /**
          * Stores the message and sends it.
          *
+         * @param recipients with more than one, all of them see each other and their answers go to everyone.
          * @param sim `null` to use the default one.
          * @return whether it was accepted. The result of the send is in the status of the message.
          */
         suspend fun send(
-            recipient: MessageAddress,
+            recipients: List<MessageAddress>,
             text: String,
             attachments: List<OutgoingAttachment>,
             sim: SimCard?,
         ): Boolean {
             val subscriptionId = (sim ?: sender.defaultSim())?.subscriptionId
             val message =
-                StoredOutgoing(listOf(recipient), text.takeIf { it.isNotBlank() }, attachments, subscriptionId)
+                StoredOutgoing(recipients, text.takeIf { it.isNotBlank() }, attachments, subscriptionId)
             return outbox.send(message)
         }
     }

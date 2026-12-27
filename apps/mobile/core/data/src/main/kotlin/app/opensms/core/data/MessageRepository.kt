@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 /**
  * The messages that the user sees, read from the message store of Android.
@@ -35,6 +38,9 @@ class MessageRepository
         private val outgoing: OutgoingRepository,
     ) {
         private val resolver = context.contentResolver
+
+        /** Who sent each MMS of a group, by its identifier and its date. It never changes, and each one is a query. */
+        private val senders = ConcurrentHashMap<Pair<Long, Long>, Optional<MessageAddress>>()
 
         /** All the conversations with messages, the most recent first. */
         fun conversations(): Flow<List<Conversation>> =
@@ -85,6 +91,12 @@ class MessageRepository
         suspend fun conversationWith(recipient: MessageAddress): Long =
             withContext(Dispatchers.IO) { Threads.getOrCreateThreadId(context, recipient.value) }
 
+        /** @return the conversation of the group with those people, which is created if it does not exist. */
+        suspend fun conversationWith(recipients: List<MessageAddress>): Long =
+            withContext(Dispatchers.IO) {
+                Threads.getOrCreateThreadId(context, recipients.map { it.value }.toSet())
+            }
+
         /** @return the conversation of an SMS, or `null` if the message was deleted. */
         suspend fun conversationOf(smsId: Long): Long? =
             withContext(Dispatchers.IO) {
@@ -116,7 +128,7 @@ class MessageRepository
                 val pending = "${Sms.THREAD_ID} = $conversationId AND ${Sms.READ} = 0 AND ${Sms.SEEN} = 0"
                 val sms = readSms("$pending AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}", limit)
                 val mms = "$pending AND ${Mms.MESSAGE_BOX} = ${Mms.MESSAGE_BOX_INBOX}"
-                (sms + resolver.readMms(mms, limit, System.currentTimeMillis()))
+                (sms + resolver.readMms(mms, limit, System.currentTimeMillis()).withSenders(conversationId))
                     .sortedByDescending { it.date }
                     .take(limit)
             }
@@ -181,7 +193,21 @@ class MessageRepository
         private fun readMms(
             conversationId: Long,
             limit: Int,
-        ): List<Message> = resolver.readMms("${Mms.THREAD_ID} = $conversationId", limit, System.currentTimeMillis())
+        ): List<Message> =
+            resolver
+                .readMms("${Mms.THREAD_ID} = $conversationId", limit, System.currentTimeMillis())
+                .withSenders(conversationId)
+
+        /** Only in a group: in the other conversations the user already knows who writes. */
+        private fun List<Message>.withSenders(conversationId: Long): List<Message> {
+            if (none { it.incoming } || !resolver.isGroup(conversationId)) return this
+            return map { message ->
+                if (!message.incoming) return@map message
+                val key = message.id.value to message.date
+                val sender = senders.getOrPut(key) { Optional.ofNullable(resolver.senderOf(message.id.value)) }
+                message.copy(sender = sender.getOrNull())
+            }
+        }
 
         private companion object {
             const val MILLIS = SECOND

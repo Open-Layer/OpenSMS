@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.provider.Telephony.Mms
 import app.opensms.core.model.Attachment
 import app.opensms.core.model.Message
+import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
 import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.MmsDownload
@@ -69,6 +70,26 @@ internal fun ContentResolver.readMms(
             text = texts.joinToString("\n").takeIf { it.isNotBlank() },
             attachments = own.mapNotNull { it.attachment },
         )
+    }
+}
+
+/** The value of the MMS standard for the address of who sent a message. */
+internal const val FROM = 137
+
+/** @return who sent an MMS, or `null` if the store does not know it. Each message is a query. */
+internal fun ContentResolver.senderOf(mmsId: Long): MessageAddress? {
+    val addresses =
+        Mms.CONTENT_URI
+            .buildUpon()
+            .appendPath(mmsId.toString())
+            .appendPath("addr")
+            .build()
+    return read(addresses, arrayOf(Mms.Addr.ADDRESS), "${Mms.Addr.TYPE} = $FROM", null).use { cursor ->
+        cursor
+            .rows { string(Mms.Addr.ADDRESS) }
+            .firstOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::MessageAddress)
     }
 }
 

@@ -3,6 +3,7 @@ package app.opensms.core.data
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Threads
@@ -65,6 +66,10 @@ class MmsStore
         /**
          * Stores the notice once. The carrier repeats it until the phone answers.
          *
+         * It has no conversation while the phone downloads the message, because only the message says whether it is
+         * of a group. In the conversation with the sender, Android would mark it as unread and with a new date, also
+         * after the message goes to the one of the group.
+         *
          * @return its identifier in the store, or `null` if there is nothing to download: it was not stored, or the
          *   phone is already downloading that message.
          */
@@ -72,7 +77,7 @@ class MmsStore
             withContext(Dispatchers.IO) {
                 val known = find("${Mms.MESSAGE_TYPE} = $NOTICE AND ${Mms.CONTENT_LOCATION} = ?", notice.location)
                 when {
-                    known == null -> insert(notice)
+                    known == null -> insert(notice, NO_CONVERSATION, MmsDownload.DOWNLOADING)
                     downloadOf(known, notice.receivedAt) == MmsDownload.DOWNLOADING -> null
                     else -> known
                 }
@@ -107,25 +112,102 @@ class MmsStore
                     }
             }
 
-        /** @param time when the attempt started or ended, in milliseconds. */
-        suspend fun setDownload(
+        /** @param time when the download started, in milliseconds. The screen has to know how long ago it was. */
+        suspend fun setDownloading(
+            noticeId: Long,
+            time: Long,
+        ) = withContext(Dispatchers.IO) { setStatus(noticeId, MmsDownload.DOWNLOADING, time) }
+
+        /**
+         * The phone could not download the message. The user has to see it, so the notice goes to the conversation with
+         * its sender if it was not there yet.
+         *
+         * @param result [MmsDownload.FAILED] or [MmsDownload.EXPIRED].
+         * @return the identifier that the notice has now, or `null` if it is not in the store.
+         */
+        suspend fun setFailed(
+            noticeId: Long,
+            result: MmsDownload,
+            time: Long,
+        ): Long? =
+            withContext(Dispatchers.IO) {
+                val hidden = read(noticeId, "${Mms.THREAD_ID} = $NO_CONVERSATION") { toNotice() }
+                // Before moving it. If the store fails in the middle, for example because it is full, it is not lost.
+                val known = setStatus(noticeId, result, time) > 0
+                if (hidden == null) {
+                    noticeId.takeIf { known }
+                } else {
+                    // Android only counts a message in a conversation when it is inserted, and not when it is moved.
+                    val notice = hidden.with(resolver.senderOf(noticeId))
+                    val visible = insert(notice, threadOf(notice.sender), result)
+                    if (visible != null) resolver.delete(uri(noticeId), "${Mms.MESSAGE_TYPE} = $NOTICE", null)
+                    visible
+                }
+            }
+
+        /**
+         * The app can stop before Android says how a download ended, for example if the phone restarts. Those notices
+         * are not in any conversation, so nobody would know about them.
+         *
+         * @return the ones that started too long ago, or that failed and could not be shown.
+         */
+        suspend fun abandoned(now: Long): List<Long> =
+            withContext(Dispatchers.IO) {
+                val hidden = "${Mms.MESSAGE_TYPE} = $NOTICE AND ${Mms.THREAD_ID} = $NO_CONVERSATION"
+                resolver.read(Mms.CONTENT_URI, DOWNLOAD_COLUMNS + Mms._ID, hidden, "${Mms._ID}").use { cursor ->
+                    cursor
+                        .rows { long(Mms._ID) to download(now) }
+                        .filter { (_, download) -> download != MmsDownload.DOWNLOADING }
+                        .map { (id) -> id }
+                        .toList()
+                }
+            }
+
+        private fun setStatus(
             noticeId: Long,
             download: MmsDownload,
             time: Long,
-        ) = withContext(Dispatchers.IO) {
+        ): Int {
             val values =
                 ContentValues().apply {
                     put(Mms.STATUS, download.toStatus())
-                    // The screen has to know how long ago the download started.
                     put(Mms.DATE_SENT, time / SECOND)
                 }
-            resolver.update(uri(noticeId), values, "${Mms.MESSAGE_TYPE} = $NOTICE", null)
+            return resolver.update(uri(noticeId), values, "${Mms.MESSAGE_TYPE} = $NOTICE", null)
         }
+
+        private fun <T> read(
+            noticeId: Long,
+            selection: String,
+            read: Cursor.() -> T,
+        ): T? =
+            resolver
+                .read(
+                    Mms.CONTENT_URI,
+                    NOTICE_COLUMNS,
+                    "${Mms._ID} = $noticeId AND ${Mms.MESSAGE_TYPE} = $NOTICE AND $selection",
+                    null,
+                ).use { it.rows(read).firstOrNull() }
+
+        /** Without its sender, which is in another table. */
+        private fun Cursor.toNotice() =
+            MmsNotice(
+                sender = null,
+                location = string(Mms.CONTENT_LOCATION).orEmpty(),
+                transactionId = string(Mms.TRANSACTION_ID).orEmpty(),
+                expiresAt = long(Mms.EXPIRY) * SECOND,
+                receivedAt = long(Mms.DATE) * SECOND,
+                subscriptionId = int(Mms.SUBSCRIPTION_ID).takeIf { it != INVALID_SUBSCRIPTION_ID },
+            )
+
+        private fun MmsNotice.with(sender: MessageAddress?) =
+            MmsNotice(sender, location, transactionId, expiresAt, receivedAt, subscriptionId)
 
         /**
          * Stores the message that the phone downloaded, in the place of its notice.
          *
          * @param receivedAt in milliseconds.
+         * @param own the numbers of the SIMs of the phone, if they are known.
          * @return its identifier in the store, or `null` if the store already had it. It fails if the message could not
          *   be stored completely, and then the notice is still there.
          */
@@ -133,10 +215,11 @@ class MmsStore
             noticeId: Long,
             mms: IncomingMms,
             receivedAt: Long,
+            own: List<MessageAddress> = emptyList(),
         ): Long? =
             withContext(Dispatchers.IO) {
                 val known = mms.messageId?.let { find("${Mms.MESSAGE_TYPE} = $RECEIVED AND ${Mms.MESSAGE_ID} = ?", it) }
-                val id = if (known == null) insert(mms, noticeId, receivedAt) else null
+                val id = if (known == null) insert(mms, noticeId, receivedAt, mms.people(own)) else null
                 resolver.delete(uri(noticeId), "${Mms.MESSAGE_TYPE} = $NOTICE", null)
                 id
             }
@@ -153,10 +236,9 @@ class MmsStore
             time: Long,
         ): Long =
             withContext(Dispatchers.IO) {
-                val recipients = message.recipients.map { it.value }.toSet()
                 val values =
                     ContentValues().apply {
-                        put(Mms.THREAD_ID, Threads.getOrCreateThreadId(context, recipients))
+                        put(Mms.THREAD_ID, threadOf(message.recipients))
                         put(Mms.DATE, time / SECOND)
                         put(Mms.MESSAGE_BOX, Mms.MESSAGE_BOX_OUTBOX)
                         put(Mms.MESSAGE_TYPE, MMS_SENT)
@@ -254,10 +336,14 @@ class MmsStore
             }
         }
 
-        private fun insert(notice: MmsNotice): Long? {
+        private fun insert(
+            notice: MmsNotice,
+            thread: Long,
+            download: MmsDownload,
+        ): Long? {
             val values =
                 ContentValues().apply {
-                    put(Mms.THREAD_ID, threadOf(notice.sender))
+                    put(Mms.THREAD_ID, thread)
                     put(Mms.DATE, notice.receivedAt / SECOND)
                     put(Mms.DATE_SENT, notice.receivedAt / SECOND)
                     put(Mms.MESSAGE_BOX, Mms.MESSAGE_BOX_INBOX)
@@ -266,7 +352,7 @@ class MmsStore
                     put(Mms.TRANSACTION_ID, notice.transactionId)
                     put(Mms.EXPIRY, notice.expiresAt / SECOND)
                     put(Mms.SUBSCRIPTION_ID, notice.subscriptionId ?: INVALID_SUBSCRIPTION_ID)
-                    put(Mms.STATUS, MmsDownload.DOWNLOADING.toStatus())
+                    put(Mms.STATUS, download.toStatus())
                     put(Mms.READ, 0)
                     put(Mms.SEEN, 0)
                 }
@@ -280,11 +366,13 @@ class MmsStore
             mms: IncomingMms,
             noticeId: Long,
             receivedAt: Long,
+            people: List<MessageAddress>,
         ): Long {
-            val notice = noticeRow(noticeId)
+            val sim = read(noticeId, "1") { int(Mms.SUBSCRIPTION_ID) }
+            val thread = if (people.size > 1) threadOf(people) else threadOf(mms.sender)
             val values =
                 ContentValues().apply {
-                    put(Mms.THREAD_ID, notice?.first ?: threadOf(mms.sender))
+                    put(Mms.THREAD_ID, thread)
                     put(Mms.DATE, receivedAt / SECOND)
                     put(Mms.DATE_SENT, mms.sentAt / SECOND)
                     put(Mms.MESSAGE_BOX, Mms.MESSAGE_BOX_INBOX)
@@ -296,7 +384,7 @@ class MmsStore
                     }
                     put(Mms.CONTENT_TYPE, if (mms.parts.any { it.type == SMIL }) RELATED else MIXED)
                     put(Mms.MESSAGE_SIZE, mms.parts.sumOf { it.data?.size ?: it.text.orEmpty().length })
-                    put(Mms.SUBSCRIPTION_ID, notice?.second ?: INVALID_SUBSCRIPTION_ID)
+                    put(Mms.SUBSCRIPTION_ID, sim ?: INVALID_SUBSCRIPTION_ID)
                     put(Mms.TEXT_ONLY, if (mms.parts.all { it.data == null }) 1 else 0)
                     put(Mms.READ, 0)
                     put(Mms.SEEN, 0)
@@ -352,12 +440,6 @@ class MmsStore
             output.use { it.write(data) }
         }
 
-        /** @return the conversation and the SIM of a notice, or `null` if the notice is not there. */
-        private fun noticeRow(id: Long): Pair<Long, Int>? =
-            resolver
-                .read(Mms.CONTENT_URI, arrayOf(Mms.THREAD_ID, Mms.SUBSCRIPTION_ID), "${Mms._ID} = $id", null)
-                .use { cursor -> cursor.rows { long(Mms.THREAD_ID) to int(Mms.SUBSCRIPTION_ID) }.firstOrNull() }
-
         private fun downloadOf(
             id: Long,
             now: Long,
@@ -374,6 +456,9 @@ class MmsStore
                 cursor.rows { long(Mms._ID) }.firstOrNull()
             }
 
+        private fun threadOf(people: List<MessageAddress>): Long =
+            Threads.getOrCreateThreadId(context, people.map { it.value }.toSet())
+
         private fun threadOf(sender: MessageAddress?): Long =
             Threads.getOrCreateThreadId(context, sender?.value ?: UNKNOWN_SENDER)
 
@@ -382,8 +467,13 @@ class MmsStore
         private companion object {
             const val UNKNOWN_SENDER = "Unknown"
 
-            /** Values of the MMS standard for the kind of an address. */
-            const val FROM = 137
+            /** The store accepts messages out of any conversation, and no screen shows them. */
+            const val NO_CONVERSATION = 0L
+
+            val NOTICE_COLUMNS =
+                arrayOf(Mms.CONTENT_LOCATION, Mms.TRANSACTION_ID, Mms.EXPIRY, Mms.DATE, Mms.SUBSCRIPTION_ID)
+
+            /** The value of the MMS standard for the address of a recipient. */
             const val TO = 151
 
             const val RELATED = "application/vnd.wap.multipart.related"
