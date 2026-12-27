@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.model.DeliveryProblem
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MessageId
 import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.flow.first
@@ -223,6 +224,42 @@ class WebhookOutboxTest {
             outbox.update(delivery.copy(nextAttemptAt = null))
             repositories.retention.deleteOld(DAY + 20)
             assertNull(repositories.operations.find("op"))
+        }
+
+    @Test
+    fun `an SMS that arrives is only for the webhooks that asked for these messages`() =
+        runTest {
+            add("all")
+            add("in", events = setOf(WebhookEvent.RECEIVED), always = false)
+            add("out", events = WebhookEvent.entries.filter { it.outgoing }.toSet())
+            add("off", enabled = false)
+
+            assertEquals(2, outbox.addIncoming(MessageId(MessageId.Type.SMS, 7), time = 20) { "evt_in" })
+
+            val created = deliveries()
+            assertEquals(listOf("all", "in"), created.map { it.webhookId })
+            created.forEach {
+                assertEquals(
+                    listOf("evt_in", WebhookEvent.RECEIVED, 7L, null, 20L, 20L),
+                    it.run { listOf(eventId, event, smsId, operationId, createdAt, nextAttemptAt) },
+                )
+            }
+            // What the next one has to say comes from the message store, not from here.
+            val next = checkNotNull(outbox.next("in", now = 20))
+            assertEquals(listOf(null, null, null), next.run { listOf(messageId, number, reference) })
+
+            outbox.forgetIncoming("in")
+            assertEquals(listOf("all"), deliveries().map { it.webhookId })
+        }
+
+    @Test
+    fun `an SMS that arrives is not an event if nobody asked for these messages`() =
+        runTest {
+            add("out", events = WebhookEvent.entries.filter { it.outgoing }.toSet())
+
+            assertEquals(0, outbox.addIncoming(MessageId(MessageId.Type.SMS, 7), time = 20) { "evt_in" })
+
+            assertEquals(emptyList<DeliveryRecord>(), deliveries())
         }
 
     private suspend fun collect() = outbox.collectOnce { "evt_${ids++}" }

@@ -11,7 +11,7 @@ import io.ktor.server.routing.route
 import kotlinx.serialization.json.buildJsonObject
 import javax.inject.Inject
 
-/** To read all the SMS of the phone, only while the user allows it. The contract is in docs/openapi.yaml. */
+/** To read all the messages of the phone, only while the user allows it. The contract is in docs/openapi.yaml. */
 internal class HistoryApi
     @Inject
     constructor(
@@ -26,15 +26,15 @@ internal class HistoryApi
         }
 
         private suspend fun conversations(call: ApplicationCall) {
-            checkAllowed()
+            settings.checkHistory()
             val query = ApiQuery(call.request.queryParameters, ApiQuery.PAGE)
-            val found = history.conversations(query.afterSms, query.limit + 1)
+            val found = history.conversations(query.afterStored, query.limit + 1)
             val page = JsonPage(query, found, history.countConversations()) { Position(it.date, it.id.toString()) }
             call.respond(buildJsonObject { page.write(this, "conversations") { it.toJson() } })
         }
 
         private suspend fun messages(call: ApplicationCall) {
-            checkAllowed()
+            settings.checkHistory()
             val query = ApiQuery(call.request.queryParameters, ApiQuery.HISTORY)
             val id =
                 call.id.toLongOrNull()?.takeIf { history.hasConversation(it) }
@@ -44,18 +44,19 @@ internal class HistoryApi
                         "There is no conversation with this identifier, or it is a group",
                     )
             val filter = query.history(id)
-            val found = history.messages(filter, query.afterSms, query.limit + 1)
+            val found = history.messages(filter, query.afterStored, query.limit + 1)
             val page = JsonPage(query, found, history.count(filter), ConversationMessage::position)
             call.respond(buildJsonObject { page.write(this, "messages") { it.toJson() } })
         }
-
-        private suspend fun checkAllowed() {
-            if (!settings.read().history) {
-                throw Problem(
-                    HttpStatusCode.Forbidden,
-                    "history_not_allowed",
-                    "The user has to allow reading the history on the phone",
-                )
-            }
-        }
     }
+
+/** Fails if the user does not allow reading all the messages of the phone. */
+internal suspend fun GatewaySettings.checkHistory() {
+    if (!read().history) {
+        throw Problem(
+            HttpStatusCode.Forbidden,
+            "history_not_allowed",
+            "The user has to allow reading the history on the phone",
+        )
+    }
+}

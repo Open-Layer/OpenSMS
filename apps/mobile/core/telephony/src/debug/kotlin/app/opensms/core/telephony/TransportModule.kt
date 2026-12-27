@@ -15,4 +15,10 @@ internal object TransportModule {
         fake: Provider<FakeMessageTransport>,
         real: Provider<SmsTransport>,
     ): MessageTransport = if (BuildConfig.REAL_TRANSPORT) real.get() else fake.get()
+
+    @Provides
+    fun mmsSends(
+        fake: Provider<FakeMmsSends>,
+        real: Provider<CarrierMmsSends>,
+    ): MmsSends = if (BuildConfig.REAL_TRANSPORT) real.get() else fake.get()
 }

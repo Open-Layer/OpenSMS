@@ -6,15 +6,21 @@ import android.provider.Telephony.Sms
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import app.opensms.core.data.BlockedNumbers
 import app.opensms.core.data.ContactNames
+import app.opensms.core.data.ConversationMms
 import app.opensms.core.data.ConversationSims
+import app.opensms.core.data.FakeBlockedList
 import app.opensms.core.data.FakeContacts
 import app.opensms.core.data.FakeMessageStore
 import app.opensms.core.data.MessageSearch
 import app.opensms.core.messaging.FakeMessaging
 import app.opensms.core.model.ContactNumber
+import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageStatus
+import app.opensms.core.model.MmsLimits
+import app.opensms.core.model.MmsPart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -44,10 +50,12 @@ class MessagingViewModelsTest {
     private val provider = FakeMessageStore.register()
     private val contacts = FakeContacts.register(application)
     private val names = ContactNames(application)
+    private val blockedList = FakeBlockedList.register()
+    private val blocked = BlockedNumbers(application)
     private val messaging = FakeMessaging(application)
     private val messages = messaging.repositories.messages
     private val notifications =
-        MessageNotifications(application, messages, names, messaging.sender)
+        MessageNotifications(application, messages, names, messaging.sender, messaging.mms)
     private val viewModels = mutableListOf<ViewModel>()
 
     @Before
@@ -200,9 +208,11 @@ class MessagingViewModelsTest {
         runTest {
             val viewModel = newMessage()
 
-            val failed = viewModel.send(listOf(MessageAddress(ANA), MessageAddress(LUIS)), "hello")
+            val result = viewModel.send(listOf(MessageAddress(ANA), MessageAddress(LUIS)), "hello")
 
-            assertEquals(emptyList<MessageAddress>(), failed)
+            assertEquals(emptyList<MessageAddress>(), result.failed)
+            // There is not only one conversation to open.
+            assertNull(result.conversationId)
             assertEquals(listOf(ANA to "hello", LUIS to "hello"), messaging.sent.map { it.recipient.value to it.text })
             assertEquals(2, conversations().state.ready { it.size == 2 }.size)
         }
@@ -214,8 +224,69 @@ class MessagingViewModelsTest {
             val viewModel = newMessage()
             val both = listOf(MessageAddress(ANA), MessageAddress(LUIS))
 
-            assertEquals(both, viewModel.send(both, "hello"))
+            assertEquals(both, viewModel.send(both, "hello").failed)
+            assertEquals(both, viewModel.send(both, "hello", asGroup = true).failed)
+            assertEquals(0, messaging.sentMms.size)
             assertEquals(0, messaging.sent.size)
+        }
+
+    @Test
+    fun `a group receives one message, and its conversation says who is in it`() =
+        runTest {
+            contacts[ANA] = "Ana"
+            val both = listOf(MessageAddress(ANA), MessageAddress(LUIS))
+
+            val result = newMessage().send(both, "hello all", asGroup = true)
+
+            val sent = messaging.sentMms.single()
+            assertEquals(both to "hello all", sent.recipients to sent.text)
+            assertEquals(0, messaging.sent.size)
+            val state = conversation(id = checkNotNull(result.conversationId)).state.ready()
+            assertTrue(state.group)
+            assertEquals(both.toSet(), state.writable.toSet())
+            assertEquals(setOf("Ana", LUIS), state.people.map { it.name }.toSet())
+            assertEquals("Ana, $LUIS", state.title)
+            assertNull(state.recipient)
+            // The list shows its text, which Android does not give with the conversation.
+            val item = conversations().state.ready { items -> items.any { it.lastMms != null } }.single()
+            assertEquals("hello all", item.lastMms?.text)
+        }
+
+    @Test
+    fun `each message of a group says who wrote it, with the name of the contact`() =
+        runTest {
+            contacts[ANA] = "Ana"
+            val people = listOf(MessageAddress(ANA), MessageAddress(LUIS))
+            val id = messages.conversationWith(people)
+            receiveInGroup("1", ANA, "I am Ana", date = 1_000)
+            receiveInGroup("2", LUIS, "I am Luis", date = 2_000)
+
+            val state = conversation(id).state.ready()
+
+            assertEquals(
+                listOf(LUIS to "I am Luis", "Ana" to "I am Ana"),
+                state.messages.map {
+                    state.senderOf(it) to
+                        it.text
+                },
+            )
+        }
+
+    @Test
+    fun `there is no group if the carrier does not allow it, or not for so many people`() =
+        runTest {
+            val viewModel = newMessage()
+            assertFalse(viewModel.canGroup(1))
+            assertTrue(viewModel.canGroup(2))
+            messaging.mmsLimits = MmsLimits(maxRecipients = 2)
+            assertFalse(viewModel.canGroup(3))
+            messaging.mmsLimits = MmsLimits(groups = false)
+            assertFalse(viewModel.canGroup(2))
+
+            // The user asked for a group with the previous SIM. They receive separate messages, as the screen says.
+            viewModel.send(listOf(MessageAddress(ANA), MessageAddress(LUIS)), "hello", asGroup = true)
+
+            assertEquals(2 to 0, messaging.sent.size to messaging.sentMms.size)
         }
 
     @Test
@@ -253,29 +324,137 @@ class MessagingViewModelsTest {
             assertEquals(total, shown.size)
         }
 
+    @Test
+    fun `a number is blocked and unblocked from its conversation`() =
+        runTest {
+            insertSms(ANA, date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+            assertEquals(Blocking(MessageAddress(ANA)), viewModel.state.first { it.number != null })
+
+            assertTrue(viewModel.setBlocked(true))
+            viewModel.state.first { it.blocked }
+            assertEquals(listOf(ANA), blockedList.blocked)
+
+            assertTrue(viewModel.setBlocked(false))
+            viewModel.state.first { !it.blocked }
+            assertEquals(emptyList<String>(), blockedList.blocked)
+        }
+
+    @Test
+    fun `a sender with letters can be blocked too`() =
+        runTest {
+            insertSms("BANK", date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+            viewModel.state.first { it.number != null }
+
+            assertTrue(viewModel.setBlocked(true))
+
+            assertEquals(listOf("BANK"), blockedList.blocked)
+        }
+
+    @Test
+    fun `a user who cannot block numbers does not see the option`() =
+        runTest {
+            blockedList.supported = false
+            insertSms(ANA, date = 1)
+            conversation().state.ready()
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+
+            assertFalse(viewModel.setBlocked(true))
+            assertEquals(Blocking(), viewModel.state.value)
+            assertNull(closing(SettingsViewModel(names, notifications, blocked)).blocked.first())
+        }
+
+    @Test
+    fun `the option is still there if the blocked numbers cannot be read`() =
+        runTest {
+            blockedList.allowed = false
+            insertSms(ANA, date = 1)
+            val viewModel = blocking()
+            viewModel.state.launchIn(backgroundScope)
+
+            assertEquals(Blocking(MessageAddress(ANA)), viewModel.state.first { it.number != null })
+            assertFalse(viewModel.setBlocked(true))
+        }
+
+    @Test
+    fun `the blocked numbers have the names of the contacts`() =
+        runTest {
+            contacts[ANA] = "Ana"
+            val viewModel = closing(BlockedViewModel(blocked, names))
+            viewModel.numbers.launchIn(backgroundScope)
+
+            assertTrue(viewModel.block(ANA))
+            assertTrue(viewModel.block(" $LUIS "))
+            assertFalse(viewModel.block("not a number"))
+
+            val listed = viewModel.numbers.first { it?.size == 2 }
+            assertEquals(listOf(LUIS to null, ANA to "Ana"), listed?.map { it.number.value to it.name })
+
+            assertTrue(viewModel.unblock(MessageAddress(ANA)))
+            assertEquals(listOf(LUIS), viewModel.numbers.first { it?.size == 1 }?.map { it.number.value })
+        }
+
+    @Test
+    fun `the settings say how many numbers are blocked`() =
+        runTest {
+            val viewModel = closing(SettingsViewModel(names, notifications, blocked))
+            viewModel.blocked.launchIn(backgroundScope)
+            assertEquals(0, viewModel.blocked.first { it != null })
+
+            blocked.block(MessageAddress(ANA))
+
+            assertEquals(1, viewModel.blocked.first { it == 1 })
+        }
+
     private fun conversations() =
         closing(
             ConversationsViewModel(
                 messages,
                 names,
-                ConversationDetails(names, ConversationSims(application), messaging.sender),
+                ConversationDetails(
+                    names,
+                    ConversationSims(application),
+                    ConversationMms(application),
+                    messaging.sender,
+                ),
                 notifications,
             ),
         )
 
-    private fun conversation(foundSmsId: Long? = null) =
-        closing(
-            ConversationViewModel(
-                1,
-                foundSmsId,
-                messages,
-                names,
-                messaging.sender,
-                notifications,
-            ),
-        )
+    /** From someone in the group of Ana and Luis, whose recipients are the other one and the user. */
+    private suspend fun receiveInGroup(
+        id: String,
+        sender: String,
+        text: String,
+        date: Long,
+    ) {
+        val recipients = listOf("+15555550199", if (sender == ANA) LUIS else ANA).map(::MessageAddress)
+        val parts = listOf(MmsPart("text/plain", null, text = text))
+        val mms = IncomingMms(MessageAddress(sender), recipients, subject = null, sentAt = date, messageId = id, parts)
+        messaging.mmsStore.saveDownloaded(noticeId = 0, mms, date, own = listOf(MessageAddress("+15555550199")))
+    }
 
-    private fun newMessage() = closing(NewMessageViewModel(messages, names, messaging.sender))
+    private fun conversation(
+        id: Long = 1,
+        foundSmsId: Long? = null,
+    ) = closing(
+        ConversationViewModel(
+            id,
+            foundSmsId,
+            messages,
+            names,
+            messaging.sender,
+            notifications,
+        ),
+    )
+
+    private fun blocking() = closing(ConversationBlockViewModel(1, messages, blocked))
+
+    private fun newMessage() = closing(NewMessageViewModel(messages, names, messaging.sender, messaging.mms))
 
     /** Stops the view model at the end of the test. */
     private fun <T : ViewModel> closing(viewModel: T): T = viewModel.also(viewModels::add)

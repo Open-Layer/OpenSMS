@@ -2,16 +2,26 @@ package app.opensms.feature.gateway
 
 import android.app.AlarmManager
 import android.app.Application
+import android.provider.Telephony.Sms
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.DeliveryRecord
 import app.opensms.core.data.FakeMessageStore
+import app.opensms.core.data.MmsStore
+import app.opensms.core.data.SmsStore
 import app.opensms.core.data.WebAddress
 import app.opensms.core.messaging.ApiClient
 import app.opensms.core.messaging.SendOptions
 import app.opensms.core.messaging.SendRequest
 import app.opensms.core.messaging.SendResult
+import app.opensms.core.model.AuditAction
 import app.opensms.core.model.DeliveryProblem
 import app.opensms.core.model.FailureReason
+import app.opensms.core.model.IncomingMms
+import app.opensms.core.model.IncomingSms
+import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsDownload
+import app.opensms.core.model.MmsNotice
+import app.opensms.core.model.MmsPart
 import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,8 +56,17 @@ class WebhookSenderTest {
     private val timer = WebhookTimer(application, clock)
     private val transport = RecordingWebhooks()
     private val sender =
-        WebhookSender(gateway.webhooks, repositories.outbox, repositories.operations, TestBox, transport, timer)
+        WebhookSender(
+            gateway.webhooks,
+            repositories.outbox,
+            EventBodies(repositories.operations, gateway.messaging.history),
+            TestBox,
+            transport,
+            timer,
+        )
+    private val forwarder = IncomingForwarder(gateway.settings, repositories.outbox, gateway.messaging.history, clock)
     private val all = WebhookEvent.entries.toSet()
+    private val incoming = setOf(WebhookEvent.RECEIVED)
 
     @Before
     fun prepare() {
@@ -81,7 +100,137 @@ class WebhookSenderTest {
             val contract = Contract()
             contract.checkEvent("message", failed.body)
             contract.checkEvent("operation", finished.body)
-            assertEquals(setOf("message", "operation"), contract.webhooks)
+            assertEquals(setOf("message", "operation", "received"), contract.webhooks)
+        }
+
+    @Test
+    fun `a system that asked for it receives the SMS that arrive, with their text`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+            gateway.webhooks.create(WebhookDraft("https://example.com/out", all - incoming, always = true))
+            val smsId = receive("+15555550199", "Your code is 1234")
+
+            val event = transport.next()
+            assertEquals("https://example.com/in", event.url)
+            val message = event.json()
+            assertEquals(
+                listOf("message.received", "sms-$smsId", "+15555550199", "Your code is 1234"),
+                listOf("event", "messageId", "from", "message").map { message.text(it) },
+            )
+            assertEquals("2026-01-01T00:00:00.000Z", message.text("timestamp"))
+            assertEquals(message.text("eventId"), event.headers["webhook-id"])
+            Contract().checkEvent("received", event.body)
+            // The log does not keep the number or the text.
+            val log = delivery { it.attempts == 1 }
+            assertEquals(listOf(smsId, null, null), log.run { listOf(this.smsId, operationId, problem) })
+            assertNull(transport.sent.tryReceive().getOrNull())
+        }
+
+    @Test
+    fun `an MMS is announced with its files, but without their content`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+            val mmsId = receiveMms(recipients = 1)
+
+            val event = transport.next()
+            val message = event.json()
+            assertEquals(
+                listOf("message.received", "mms-$mmsId", "+15555550199", "Look"),
+                listOf("event", "messageId", "from", "message").map { message.text(it) },
+            )
+            val file = """{"attachmentId":"1","type":"image/jpeg","name":"photo.jpg","size":3}"""
+            assertEquals("[$file]", message.getValue("attachments").toString())
+            Contract().checkEvent("received", event.body)
+            val log = delivery { it.attempts == 1 }
+            assertEquals(listOf(null, mmsId, null), log.run { listOf(smsId, this.mmsId, problem) })
+        }
+
+    @Test
+    fun `the MMS of a group, and the ones that were not downloaded, are not announced`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+
+            receiveMms(recipients = 2)
+            val store = MmsStore(application)
+            val notice = checkNotNull(store.saveNotice(notice()))
+            forwarder.onMmsStored(checkNotNull(store.setFailed(notice, MmsDownload.FAILED, clock.millis())))
+
+            assertEquals(emptyList<DeliveryRecord>(), repositories.outbox.deliveries(1).first())
+        }
+
+    private fun notice() =
+        MmsNotice(SENDER, "http://mmsc/1", "T1", expiresAt = 0, receivedAt = clock.millis(), subscriptionId = null)
+
+    /** @return the identifier of the MMS in the message store, as after the phone downloads it. */
+    private suspend fun receiveMms(recipients: Int): Long {
+        val store = MmsStore(application)
+        val parts = listOf(MmsPart("text/plain", null, text = "Look"), MmsPart("image/jpeg", "photo.jpg", data = PHOTO))
+        val people = List(recipients) { MessageAddress("+1555555019$it") }
+        val mms = IncomingMms(SENDER, people, subject = null, sentAt = clock.millis(), messageId = "id", parts = parts)
+        val id = checkNotNull(store.saveDownloaded(checkNotNull(store.saveNotice(notice())), mms, clock.millis()))
+        forwarder.onMmsStored(id)
+        return id
+    }
+
+    @Test
+    fun `an SMS that the user deleted is not sent, and nobody tries again`() =
+        run {
+            turnOnApi()
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+            transport.answer = WebhookAnswer(503, DeliveryProblem.REJECTED)
+            val smsId = receive("+15555550199", "Your code is 1234")
+            transport.next()
+            delivery { it.attempts == 1 }
+
+            application.contentResolver.delete(Sms.CONTENT_URI, "${Sms._ID} = $smsId", null)
+            clock.now += Duration.ofSeconds(10)
+            timer.ring()
+
+            val gone = delivery { it.attempts == 2 }
+            assertEquals(DeliveryProblem.MESSAGE_DELETED to null, gone.problem to gone.nextAttemptAt)
+            assertNull(transport.sent.tryReceive().getOrNull())
+        }
+
+    @Test
+    fun `the SMS that arrive while the API is off are never sent`() =
+        run {
+            gateway.webhooks.create(WebhookDraft("https://example.com/in", incoming, always = false))
+
+            receive("+15555550199", "Your code is 1234")
+            turnOnApi()
+
+            assertEquals(emptyList<DeliveryRecord>(), repositories.outbox.deliveries(1).first())
+        }
+
+    @Test
+    fun `a system that stops receiving the SMS that arrive does not get the ones that waited`() =
+        run {
+            turnOnApi()
+            val draft = WebhookDraft("https://example.com/in", incoming + WebhookEvent.SENT, always = false)
+            gateway.webhooks.create(draft)
+            val id =
+                repositories.webhooks.all
+                    .first()
+                    .single()
+                    .id
+            transport.answer = WebhookAnswer(503, DeliveryProblem.REJECTED)
+            receive("+15555550199", "Your code is 1234")
+            transport.next()
+            delivery { it.attempts == 1 }
+
+            gateway.webhooks.change(id, draft.copy(events = setOf(WebhookEvent.SENT)))
+
+            assertEquals(emptyList<DeliveryRecord>(), repositories.outbox.deliveries(1).first())
+            assertEquals(
+                listOf(AuditAction.FORWARDING_OFF, AuditAction.WEBHOOK_CHANGED, AuditAction.FORWARDING_ON),
+                repositories.audit
+                    .events(3)
+                    .first()
+                    .map { it.action },
+            )
         }
 
     @Test
@@ -195,6 +344,19 @@ class WebhookSenderTest {
         return result.operation.record.id
     }
 
+    private suspend fun turnOnApi() = gateway.settings.update { it.copy(enabled = true) }
+
+    /** @return the identifier of the SMS in the message store, as after Android delivers it. */
+    private suspend fun receive(
+        from: String,
+        text: String,
+    ): Long {
+        val sms = IncomingSms(MessageAddress(from), text, clock.millis(), clock.millis(), subscriptionId = null)
+        val smsId = checkNotNull(SmsStore(application).saveIncoming(sms))
+        forwarder.onStored(smsId)
+        return smsId
+    }
+
     private suspend fun delivery(condition: (DeliveryRecord) -> Boolean): DeliveryRecord {
         val deliveries = repositories.outbox.deliveries(1)
         val found = withTimeout(TIMEOUT) { deliveries.first { list -> list.singleOrNull()?.let(condition) == true } }
@@ -230,5 +392,7 @@ class WebhookSenderTest {
 
     private companion object {
         const val TIMEOUT = 20_000L
+        val SENDER = MessageAddress("+15555550199")
+        val PHOTO = byteArrayOf(1, 2, 3)
     }
 }

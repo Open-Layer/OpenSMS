@@ -20,7 +20,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.ContactNames
 import app.opensms.core.data.FakeContacts
 import app.opensms.core.data.FakeMessageStore
+import app.opensms.core.data.MmsStore
 import app.opensms.core.messaging.FakeMessaging
+import app.opensms.core.model.IncomingMms
+import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsDownload
+import app.opensms.core.model.MmsNotice
+import app.opensms.core.model.MmsPart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,7 +49,7 @@ class MessageNotificationsTest {
     private val messaging = FakeMessaging(application)
     private val messages = messaging.repositories.messages
     private val notifications =
-        MessageNotifications(application, messages, ContactNames(application), messaging.sender)
+        MessageNotifications(application, messages, ContactNames(application), messaging.sender, messaging.mms)
 
     @Before
     fun addContact() {
@@ -221,6 +227,87 @@ class MessageNotificationsTest {
         text: String,
         subscriptionId: Int = -1,
     ) = notifications.onStored(insert(sender, text, subscriptionId))
+
+    @Test
+    fun `an MMS is notified with its text, or with what it has`() =
+        runTest {
+            val store = MmsStore(application)
+            val first = checkNotNull(store.saveNotice(notice("a")))
+            // Nobody is told about a message that is still being downloaded.
+            notifications.onMmsStored(first)
+            assertEquals(0, manager.activeNotifications.size)
+
+            val photo = MmsPart("image/jpeg", "photo.jpg", data = byteArrayOf(1))
+            notifications.onMmsStored(
+                checkNotNull(store.saveDownloaded(first, mms("1", photo), System.currentTimeMillis())),
+            )
+            assertEquals(listOf(application.getString(R.string.attachment_image)), current().texts())
+            assertEquals(listOf("Ana"), current().senders())
+
+            val second = checkNotNull(store.saveNotice(notice("b")))
+            val text = MmsPart("text/plain", null, text = "Look at this")
+            val later = System.currentTimeMillis() + 1_000
+            notifications.onMmsStored(checkNotNull(store.saveDownloaded(second, mms("2", text, photo), later)))
+            assertEquals(listOf(application.getString(R.string.attachment_image), "Look at this"), current().texts())
+        }
+
+    @Test
+    fun `the user finds out about an MMS that could not be downloaded`() =
+        runTest {
+            val store = MmsStore(application)
+            val id = checkNotNull(store.saveNotice(notice("a")))
+
+            notifications.onMmsStored(checkNotNull(store.setFailed(id, MmsDownload.FAILED, System.currentTimeMillis())))
+
+            assertEquals(listOf(application.getString(R.string.notification_mms_failed)), current().texts())
+        }
+
+    @Test
+    fun `the notification of a group says who writes, and its answer goes to everyone`() =
+        runTest {
+            val group = listOf(MessageAddress(ANA), MessageAddress(LUIS))
+            val store = MmsStore(application)
+            val me = MessageAddress("+15555550199")
+            val now = System.currentTimeMillis()
+            listOf(group[0] to "Lunch?", group[1] to "Yes").forEachIndexed { index, (writer, text) ->
+                val parts = listOf(MmsPart("text/plain", null, text = text))
+                val mms = IncomingMms(writer, listOf(me) + (group - writer), null, 0, messageId = text, parts)
+                val id = checkNotNull(store.saveDownloaded(noticeId = 0, mms, now + index * 1_000, own = listOf(me)))
+                notifications.onMmsStored(id)
+            }
+
+            assertEquals(listOf("Ana", LUIS) to listOf("Lunch?", "Yes"), current().senders() to current().texts())
+            assertTrue(current().style().isGroupConversation)
+            assertEquals("Ana, $LUIS", current().style().conversationTitle.toString())
+
+            reply("See you there")
+
+            val sent = messaging.sentMms.single()
+            assertEquals(group.toSet() to "See you there", sent.recipients.toSet() to sent.text)
+            assertEquals(0, messaging.sent.size)
+        }
+
+    private fun notice(id: String) =
+        MmsNotice(
+            sender = MessageAddress(ANA),
+            location = "http://mmsc.example.com/$id",
+            transactionId = id,
+            expiresAt = System.currentTimeMillis() + 60_000,
+            receivedAt = System.currentTimeMillis(),
+            subscriptionId = null,
+        )
+
+    private fun mms(
+        id: String,
+        vararg parts: MmsPart,
+    ) = IncomingMms(
+        MessageAddress(ANA),
+        emptyList(),
+        subject = null,
+        sentAt = 0,
+        messageId = id,
+        parts = parts.toList(),
+    )
 
     private fun sim(
         id: Int,

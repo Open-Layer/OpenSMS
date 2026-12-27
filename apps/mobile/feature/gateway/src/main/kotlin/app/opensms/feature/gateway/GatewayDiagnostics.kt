@@ -43,7 +43,7 @@ internal class GatewayDiagnostics
                 "Port" to options.port.toString(),
                 "Through a VPN" to options.vpn.toAnswer(),
                 "Starts with the phone" to options.startOnBoot.toAnswer(),
-                "Reads all the SMS" to options.history.toAnswer(),
+                "Reads all the messages" to options.history.toAnswer(),
                 "Firebase" to status.lowercase(),
             ) + activity.read() + sending.read()
         }

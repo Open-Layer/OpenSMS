@@ -1,6 +1,7 @@
 package app.opensms.feature.gateway
 
 import app.opensms.core.data.ApiMessage
+import app.opensms.core.data.HistoryAttachment
 import app.opensms.core.data.Operation
 import app.opensms.core.data.PendingDelivery
 import app.opensms.core.messaging.ConversationMessage
@@ -50,6 +51,7 @@ internal fun ApiMessage.toJson() =
         put("operationId", record.operationId)
         put("to", record.number)
         put("message", text)
+        put("attachments", attachments.map { HistoryAttachment(it.position, it.type, it.name, it.size) }.toJson())
         put("slot", slot)
         put("status", record.status.name)
         put("segments", record.segments)
@@ -107,6 +109,7 @@ internal fun ConversationMessage.toJson() =
         put("from", address?.value.takeIf { status == null })
         put("to", address?.value.takeIf { status != null })
         put("message", text)
+        put("attachments", attachments.toJson())
         put("slot", simSlot)
         put("segments", segments)
         put("errorCode", failure?.code())
@@ -138,7 +141,7 @@ private fun FailureReason.detail(): String =
         FailureReason.SIM_UNAVAILABLE -> "The SIM was not ready"
         FailureReason.BLOCKED_DESTINATION -> "The SIM or the user does not allow this number"
         FailureReason.LIMIT_EXCEEDED -> "Android did not allow more messages in so little time"
-        FailureReason.INVALID_MESSAGE -> "Android did not accept the number or the text"
+        FailureReason.INVALID_MESSAGE -> "Android did not accept the number, the text or the files"
         FailureReason.NOT_ALLOWED -> "OpenSMS has no permission to send SMS"
         FailureReason.PARTIALLY_SENT -> "Only some parts of the message were sent"
         FailureReason.ROLE_LOST -> "OpenSMS was not the default messaging app anymore"

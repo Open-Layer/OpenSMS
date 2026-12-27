@@ -1,17 +1,24 @@
 package app.opensms.feature.messaging
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -20,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,9 +40,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -41,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.opensms.core.model.ContactNumber
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
@@ -62,7 +74,9 @@ fun ConversationScreen(
     val viewModel =
         hiltViewModel<ConversationViewModel, ConversationViewModel.Factory> { it.create(conversationId, foundSmsId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val sim by viewModel.sim.collectAsStateWithLifecycle()
+    val blockViewModel =
+        hiltViewModel<ConversationBlockViewModel, ConversationBlockViewModel.Factory> { it.create(conversationId) }
+    val blocking by blockViewModel.state.collectAsStateWithLifecycle()
     val newest =
         (state as? LoadState.Ready)
             ?.value
@@ -82,6 +96,7 @@ fun ConversationScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notAccepted = stringResource(R.string.send_not_accepted)
+    val notBlocked = stringResource(R.string.block_failed)
     val draft = rememberTextFieldState(text)
     // Two quick taps must not send two messages.
     var sending by remember { mutableStateOf(false) }
@@ -107,26 +122,69 @@ fun ConversationScreen(
         onRetry = viewModel::retry,
         onDelete = viewModel::delete,
         onSendAgain = { send { viewModel.sendAgain(it) } },
+        mms = rememberMmsActions(snackbar),
         onDeleteConversation = {
             viewModel.deleteConversation()
             onBack()
         },
+        blocking = blocking,
+        onBlock = { block ->
+            scope.launch { if (!blockViewModel.setBlocked(block)) snackbar.showSnackbar(notBlocked) }
+        },
         modifier = modifier,
         snackbar = snackbar,
     ) {
-        MessageInput(
+        ConversationInput(
+            viewModel = viewModel,
+            recipients = (state as? LoadState.Ready)?.value?.writable.orEmpty(),
             draft = draft,
-            sim = sim,
-            simulated = viewModel.simulated,
-            enabled = !sending,
-            countParts = viewModel::countParts,
-            onSelectSim = viewModel::selectSim,
-            onSend = { send { viewModel.send(draft.text.toString()).also { if (it) draft.clearText() } } },
+            snackbar = snackbar,
+            sending = sending,
+            send = ::send,
         )
     }
 }
 
-/** @param input to write a message. It is not shown if the conversation does not allow answering. */
+/**
+ * Where the user writes. With files or in a group, the message is an MMS. If not, it is an SMS.
+ *
+ * @param send runs the block if no other message is being accepted, and tells the user if it is not accepted.
+ */
+@Composable
+private fun ConversationInput(
+    viewModel: ConversationViewModel,
+    recipients: List<MessageAddress>,
+    draft: TextFieldState,
+    snackbar: SnackbarHostState,
+    sending: Boolean,
+    send: (suspend () -> Boolean) -> Unit,
+) {
+    val sim by viewModel.sim.collectAsStateWithLifecycle()
+    val files = rememberMmsDraft(sim.selected, snackbar, group = recipients.size > 1)
+    val attachments = hiltViewModel<AttachmentsViewModel>()
+    MessageInput(
+        draft = draft,
+        sim = sim,
+        simulated = viewModel.simulated,
+        enabled = !sending,
+        countParts = viewModel::countParts,
+        onSelectSim = viewModel::selectSim,
+        onSend = {
+            send {
+                val text = draft.text.toString()
+                val accepted =
+                    if (files.isMms) attachments.send(recipients, text, sim.selected) else viewModel.send(text)
+                accepted.also { if (it) draft.clearText() }
+            }
+        },
+        mms = files,
+    )
+}
+
+/**
+ * @param onBlock blocks the other end, or unblocks it with `false`.
+ * @param input to write a message. It is not shown if the conversation does not allow answering.
+ */
 @Composable
 private fun ConversationLayout(
     state: LoadState<ConversationState>,
@@ -136,22 +194,39 @@ private fun ConversationLayout(
     onRetry: () -> Unit,
     onDelete: (MessageId) -> Unit,
     onSendAgain: (MessageId) -> Unit,
+    mms: MmsActions,
     onDeleteConversation: () -> Unit,
+    blocking: Blocking,
+    onBlock: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     input: @Composable () -> Unit,
 ) {
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     val conversation = (state as? LoadState.Ready)?.value
     Scaffold(
         modifier = modifier.imePadding(),
-        topBar = { ConversationBar(conversation, onBack, onDeleteConversation = { deleting = true }) },
+        topBar = {
+            ConversationBar(conversation, onBack) {
+                ConversationMenu(
+                    conversation = conversation,
+                    blocking = blocking,
+                    // Unblocking loses nothing, so it does not ask.
+                    onBlock = { block -> if (block) confirming = true else onBlock(false) },
+                    onDeleteConversation = { deleting = true },
+                )
+            }
+        },
         bottomBar = {
-            when {
-                conversation == null -> Unit
-                conversation.recipient != null -> input()
-                conversation.group -> NoInput(R.string.send_group)
-                else -> NoInput(R.string.send_no_answer)
+            Column {
+                if (blocking.blocked) BlockedNotice(onUnblock = { onBlock(false) })
+                when {
+                    conversation == null -> Unit
+                    conversation.writable.isNotEmpty() -> input()
+                    conversation.group -> NoInput(R.string.send_group)
+                    else -> NoInput(R.string.send_no_answer)
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -159,7 +234,7 @@ private fun ConversationLayout(
         when (state) {
             LoadState.Loading -> Box(Modifier.fillMaxSize())
             LoadState.Failed -> FailedNotice(onRetry, Modifier.padding(padding))
-            is LoadState.Ready -> MessageList(state.value, found, padding, onLoadMore, onDelete, onSendAgain)
+            is LoadState.Ready -> MessageList(state.value, found, padding, mms, onLoadMore, onDelete, onSendAgain)
         }
     }
     if (deleting) {
@@ -171,36 +246,49 @@ private fun ConversationLayout(
             onDismiss = { deleting = false },
         )
     }
+    if (confirming) {
+        ConfirmDialog(
+            title = R.string.block_title,
+            body = R.string.block_body,
+            confirm = R.string.block,
+            onConfirm = { onBlock(true) },
+            onDismiss = { confirming = false },
+        )
+    }
 }
 
-/** @param conversation `null` while it is not loaded. */
+/** The user can still write to a blocked number, so the screen has to say why there are no answers. */
+@Composable
+private fun BlockedNotice(onUnblock: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.blocked_notice),
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = onUnblock) { Text(stringResource(R.string.unblock)) }
+        }
+    }
+}
+
+/**
+ * @param conversation `null` while it is not loaded.
+ * @param menu the options that are not always visible.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationBar(
     conversation: ConversationState?,
     onBack: () -> Unit,
-    onDeleteConversation: () -> Unit,
+    menu: @Composable () -> Unit,
 ) {
     TopAppBar(
-        title = {
-            if (conversation != null) {
-                Column {
-                    Text(
-                        text = conversation.title ?: stringResource(R.string.unknown_sender),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    conversation.number?.let {
-                        Text(
-                            text = it,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-        },
+        title = { if (conversation != null) ConversationTitle(conversation) },
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
@@ -213,26 +301,105 @@ private fun ConversationBar(
                     Icon(painterResource(R.drawable.ic_call), stringResource(R.string.call))
                 }
             }
-            OverflowMenu { close ->
-                conversation?.unknownNumber?.let { number ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.contacts_add)) },
-                        onClick = {
-                            close()
-                            context.addContact(number)
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.delete_conversation)) },
-                    onClick = {
-                        close()
-                        onDeleteConversation()
-                    },
-                )
-            }
+            menu()
         },
     )
+}
+
+/** Who the conversation is with, and below it the number of a contact or how many people a group has. */
+@Composable
+private fun ConversationTitle(conversation: ConversationState) {
+    val people = conversation.people.size
+    val detail =
+        if (people > 0) pluralStringResource(R.plurals.group_people, people, people) else conversation.number
+    Column {
+        Text(
+            text = conversation.title ?: stringResource(R.string.unknown_sender),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** Who receives what the user writes in a group. The title does not have room for all of them. */
+@Composable
+private fun PeopleDialog(
+    people: List<ContactNumber>,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.group_people_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                people.forEach { person ->
+                    Column {
+                        Text(person.name, style = MaterialTheme.typography.bodyLarge)
+                        if (person.name != person.number.value) {
+                            Text(person.number.value, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.group_close)) } },
+    )
+}
+
+@Composable
+private fun ConversationMenu(
+    conversation: ConversationState?,
+    blocking: Blocking,
+    onBlock: (Boolean) -> Unit,
+    onDeleteConversation: () -> Unit,
+) {
+    val context = LocalContext.current
+    var showingPeople by rememberSaveable { mutableStateOf(false) }
+    if (showingPeople) PeopleDialog(conversation?.people.orEmpty(), onDismiss = { showingPeople = false })
+    OverflowMenu { close ->
+        if (conversation?.group == true) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_see_people)) },
+                onClick = {
+                    close()
+                    showingPeople = true
+                },
+            )
+        }
+        conversation?.unknownNumber?.let { number ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.contacts_add)) },
+                onClick = {
+                    close()
+                    context.addContact(number)
+                },
+            )
+        }
+        if (blocking.number != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (blocking.blocked) R.string.unblock else R.string.block)) },
+                onClick = {
+                    close()
+                    onBlock(!blocking.blocked)
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.delete_conversation)) },
+            onClick = {
+                close()
+                onDeleteConversation()
+            },
+        )
+    }
 }
 
 @Composable
@@ -240,6 +407,7 @@ private fun MessageList(
     conversation: ConversationState,
     found: MessageId?,
     padding: PaddingValues,
+    mms: MmsActions,
     onLoadMore: () -> Unit,
     onDelete: (MessageId) -> Unit,
     onSendAgain: (MessageId) -> Unit,
@@ -278,8 +446,10 @@ private fun MessageList(
                 message = message,
                 // The list starts at the bottom, so the next message is the previous one in time.
                 previousDate = messages.getOrNull(index + 1)?.date,
+                sender = conversation.senderOf(message),
                 sim = conversation.sims[message.subscriptionId],
                 found = message.id == found,
+                mms = mms,
                 onDelete = { onDelete(message.id) },
                 onSendAgain = { onSendAgain(message.id) },
             )
@@ -314,14 +484,20 @@ private fun ConversationScreenPreview() {
     val number = MessageAddress("+15555550100")
     MaterialTheme {
         ConversationLayout(
-            state = LoadState.Ready(ConversationState("Ana", number.value, messages, recipient = number)),
+            state =
+                LoadState.Ready(
+                    ConversationState("Ana", number.value, messages, recipient = number, writable = listOf(number)),
+                ),
             found = null,
             onBack = {},
             onLoadMore = {},
             onRetry = {},
             onDelete = {},
             onSendAgain = {},
+            mms = MmsActions(loadImage = { null }, onOpen = {}, onDownload = {}),
             onDeleteConversation = {},
+            blocking = Blocking(number, blocked = true),
+            onBlock = {},
         ) { MessageInputPreview() }
     }
 }

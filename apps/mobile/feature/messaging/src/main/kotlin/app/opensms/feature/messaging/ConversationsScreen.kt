@@ -306,7 +306,7 @@ private fun ConversationText(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (item.sim != null) SimBadge(item.sim, Modifier.padding(top = 2.dp))
             Text(
-                text = conversation.snippet ?: stringResource(R.string.message_mms),
+                text = conversation.snippet ?: item.lastMms?.text ?: stringResource(item.lastMms.kind()),
                 color = if (conversation.unread) colors.onSurface else colors.onSurfaceVariant,
                 fontWeight = weight,
                 maxLines = 2,

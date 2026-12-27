@@ -9,6 +9,7 @@ import app.opensms.core.data.Operations
 import app.opensms.core.data.SimRecord
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.MessageStatus
+import app.opensms.core.model.OutgoingAttachment
 import app.opensms.core.model.SimStatus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +44,8 @@ class SendOptions(
  * It is not a data class on purpose: a generated `toString` would expose the text in logs.
  *
  * @property recipients the numbers, as the client wrote them.
+ * @property text empty if there are only files.
+ * @property attachments with some of them, each message is an MMS.
  * @property key two requests with the same one are the same request.
  */
 class SendRequest(
@@ -51,6 +54,7 @@ class SendRequest(
     val options: SendOptions,
     val client: ApiClient,
     val key: String? = null,
+    val attachments: List<OutgoingAttachment> = emptyList(),
 )
 
 sealed interface SendResult {
@@ -78,6 +82,15 @@ sealed interface SendResult {
         /** The text does not fit in one message. */
         TOO_MANY_PARTS,
 
+        /** An MMS cannot have files of that kind. */
+        FILE_NOT_SUPPORTED,
+
+        /** The files do not fit in one message, not even with smaller pictures. */
+        FILES_TOO_LARGE,
+
+        /** A picture that Android cannot read. */
+        INVALID_FILE,
+
         /** There is only one number, and it is not valid. */
         INVALID_NUMBER,
 
@@ -103,6 +116,7 @@ enum class ChangeResult { DONE, NOT_FOUND, NOT_POSSIBLE }
  * See docs/adr/0020-operations-and-bulk-sending.md.
  */
 @Singleton
+@Suppress("LongParameterList") // Each one checks a part of the request.
 class ApiMessages
     @Inject
     internal constructor(
@@ -111,6 +125,7 @@ class ApiMessages
         private val sender: MessageSender,
         private val numbers: PhoneNumbers,
         private val pool: SimPool,
+        private val files: ApiFiles,
         private val clock: Clock,
     ) {
         /** Two simultaneous requests with the same key must not send two messages. */
@@ -160,7 +175,8 @@ class ApiMessages
             }
 
         private suspend fun accept(request: SendRequest): SendResult {
-            val segments = sender.countParts(request.text)
+            // The carrier charges an MMS as one message, whatever it has.
+            val segments = if (request.attachments.isEmpty()) sender.countParts(request.text) else 1
             val country = sender.country(request.options.simSlot)
             val recipients = request.recipients.map { numbers.check(it, country) }.distinctBy { it.number }
             val simProblem = request.options.simSlot?.let { slot -> problem(sims().find { it.slot == slot }) }
@@ -186,7 +202,10 @@ class ApiMessages
                 }
 
                 else -> {
-                    store(request, recipients, segments)
+                    when (val fit = files.fit(request)) {
+                        is ApiFiles.Fit.Ready -> store(request, fit.files, recipients, segments)
+                        is ApiFiles.Fit.Rejected -> fit.reason
+                    }
                 }
             }
         }
@@ -207,6 +226,7 @@ class ApiMessages
 
         private suspend fun store(
             request: SendRequest,
+            files: List<OutgoingAttachment>,
             recipients: List<Recipient>,
             segments: Int,
         ): SendResult {
@@ -241,7 +261,7 @@ class ApiMessages
                         nextAttemptAt = operation.scheduledAt ?: operation.createdAt,
                     )
                 }
-            val stored = if (queue.enqueue(operation, messages)) operations.find(operation.id) else null
+            val stored = if (queue.enqueue(operation, messages, files)) operations.find(operation.id) else null
             return stored?.let(SendResult::Accepted) ?: SendResult.Rejected.UNAVAILABLE
         }
 

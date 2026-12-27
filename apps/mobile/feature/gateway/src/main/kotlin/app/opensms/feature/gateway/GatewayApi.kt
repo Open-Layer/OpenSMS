@@ -22,6 +22,7 @@ internal class GatewayApi
         private val access: GatewayAccess,
         private val phone: PhoneApi,
         private val messages: MessagesApi,
+        private val attachments: AttachmentsApi,
         private val history: HistoryApi,
     ) {
         fun install(
@@ -36,9 +37,11 @@ internal class GatewayApi
                     proceed()
                 }
             }
+            application.watchFiles()
             application.routing {
                 phone.install(this, place.startedAt)
                 messages.install(this)
+                attachments.install(this)
                 history.install(this)
                 route("{...}") {
                     handle { throw Problem(HttpStatusCode.NotFound, "not_found", "There is nothing at this address") }

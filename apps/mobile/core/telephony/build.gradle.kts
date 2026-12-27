@@ -22,6 +22,17 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            // The tests need the provider of the manifest, which gives Android access to the files of the MMS.
+            isIncludeAndroidResources = true
+            all {
+                // Android never runs the `assert` of Java. The code of AOSP has many, so its tests do not run them.
+                it.jvmArgs("-da:app.opensms.core.telephony.mms...")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // A deliberate action, because it can cost money: docs/adr/0014-testing-strategy-and-ci.md
@@ -39,6 +50,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.coroutines.core)
     ksp(libs.hilt.compiler)

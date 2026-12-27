@@ -12,6 +12,7 @@ internal enum class Endpoint(
     SEND("POST", "/v1/messages", R.string.gateway_docs_send),
     MESSAGES("GET", "/v1/messages", R.string.gateway_docs_messages),
     MESSAGE("GET", "/v1/messages/{id}", R.string.gateway_docs_message),
+    ATTACHMENT("GET", "/v1/messages/{id}/attachments/{attachmentId}", R.string.gateway_docs_attachment),
     CANCEL_MESSAGE("POST", "/v1/messages/{id}/cancel", R.string.gateway_docs_cancel_message),
     RETRY_MESSAGE("POST", "/v1/messages/{id}/retry", R.string.gateway_docs_retry_message),
     OPERATIONS("GET", "/v1/operations", R.string.gateway_docs_operations),

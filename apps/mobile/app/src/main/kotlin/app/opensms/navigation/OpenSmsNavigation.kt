@@ -31,6 +31,7 @@ import app.opensms.feature.gateway.SecurityLogScreen
 import app.opensms.feature.gateway.SendingScreen
 import app.opensms.feature.gateway.WebhookScreen
 import app.opensms.feature.gateway.WebhooksScreen
+import app.opensms.feature.messaging.BlockedScreen
 import app.opensms.feature.messaging.ConversationScreen
 import app.opensms.feature.messaging.ConversationsScreen
 import app.opensms.feature.messaging.DiagnosticsScreen
@@ -95,11 +96,13 @@ internal fun OpenSmsNavigation(
                 entry<Settings> {
                     SettingsScreen(
                         version = BuildConfig.VERSION_NAME,
+                        onBlocked = { backStack.open(Blocked) },
                         bar = { MainBar(Settings, backStack::switchTo) },
                         gateway = { GatewayGroup(gatewayLinks(backStack)) },
                         onDiagnostics = { backStack.open(Diagnostics) },
                     )
                 }
+                entry<Blocked> { BlockedScreen(onBack = backStack::close) }
                 gateway(backStack)
             },
     )

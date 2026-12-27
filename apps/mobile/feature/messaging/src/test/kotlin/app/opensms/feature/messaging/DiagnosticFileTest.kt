@@ -92,7 +92,13 @@ class DiagnosticFileTest {
             val names = ContactNames(application)
             val messaging = FakeMessaging(application)
             val notifications =
-                MessageNotifications(application, messaging.repositories.messages, names, messaging.sender)
+                MessageNotifications(
+                    application,
+                    messaging.repositories.messages,
+                    names,
+                    messaging.sender,
+                    messaging.mms,
+                )
             val sources =
                 setOf(
                     AppDiagnostics(application),

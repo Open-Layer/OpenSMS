@@ -12,7 +12,6 @@ import app.opensms.core.model.Conversation
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
-import app.opensms.core.model.MessageStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -20,7 +19,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 /**
  * The messages that the user sees, read from the message store of Android.
@@ -36,6 +38,9 @@ class MessageRepository
         private val outgoing: OutgoingRepository,
     ) {
         private val resolver = context.contentResolver
+
+        /** Who sent each MMS of a group, by its identifier and its date. It never changes, and each one is a query. */
+        private val senders = ConcurrentHashMap<Pair<Long, Long>, Optional<MessageAddress>>()
 
         /** All the conversations with messages, the most recent first. */
         fun conversations(): Flow<List<Conversation>> =
@@ -86,6 +91,12 @@ class MessageRepository
         suspend fun conversationWith(recipient: MessageAddress): Long =
             withContext(Dispatchers.IO) { Threads.getOrCreateThreadId(context, recipient.value) }
 
+        /** @return the conversation of the group with those people, which is created if it does not exist. */
+        suspend fun conversationWith(recipients: List<MessageAddress>): Long =
+            withContext(Dispatchers.IO) {
+                Threads.getOrCreateThreadId(context, recipients.map { it.value }.toSet())
+            }
+
         /** @return the conversation of an SMS, or `null` if the message was deleted. */
         suspend fun conversationOf(smsId: Long): Long? =
             withContext(Dispatchers.IO) {
@@ -94,8 +105,17 @@ class MessageRepository
                 }
             }
 
+        /** @return the conversation of an MMS or of its notice, or `null` if it was deleted. */
+        suspend fun conversationOfMms(mmsId: Long): Long? =
+            withContext(Dispatchers.IO) {
+                resolver.read(Mms.CONTENT_URI, arrayOf(Mms.THREAD_ID), "${Mms._ID} = $mmsId", null).use { cursor ->
+                    cursor.rows { long(Mms.THREAD_ID) }.firstOrNull()
+                }
+            }
+
         /**
-         * The incoming SMS that the user has not read, except those that they have already seen in a notification.
+         * The incoming messages that the user has not read, except those that they have already seen in a
+         * notification.
          *
          * @return the last ones, the most recent first.
          */
@@ -104,8 +124,13 @@ class MessageRepository
             limit: Int,
         ): List<Message> =
             withContext(Dispatchers.IO) {
-                val pending = "${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX} AND ${Sms.READ} = 0 AND ${Sms.SEEN} = 0"
-                readSms("${Sms.THREAD_ID} = $conversationId AND $pending", limit)
+                // SMS and MMS use the same names for these columns.
+                val pending = "${Sms.THREAD_ID} = $conversationId AND ${Sms.READ} = 0 AND ${Sms.SEEN} = 0"
+                val sms = readSms("$pending AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}", limit)
+                val mms = "$pending AND ${Mms.MESSAGE_BOX} = ${Mms.MESSAGE_BOX_INBOX}"
+                (sms + resolver.readMms(mms, limit, System.currentTimeMillis()).withSenders(conversationId))
+                    .sortedByDescending { it.date }
+                    .take(limit)
             }
 
         suspend fun markRead(conversationId: Long) = mark(conversationId, Sms.READ, Sms.SEEN)
@@ -124,6 +149,7 @@ class MessageRepository
 
                     MessageId.Type.MMS -> {
                         resolver.delete(ContentUris.withAppendedId(Mms.CONTENT_URI, id.value), null, null)
+                        outgoing.forgetMms(listOf(id.value), System.currentTimeMillis())
                     }
                 }
             }
@@ -131,12 +157,16 @@ class MessageRepository
         /** Deletes all the messages of the conversation, also from the queue. */
         suspend fun deleteConversation(id: Long) =
             finishing {
-                val smsIds =
-                    resolver.read(Sms.CONTENT_URI, arrayOf(Sms._ID), "${Sms.THREAD_ID} = $id", null).use { cursor ->
-                        cursor.rows { long(Sms._ID) }.toList()
+                // SMS and MMS use the same names for these columns.
+                val (smsIds, mmsIds) =
+                    listOf(Sms.CONTENT_URI, Mms.CONTENT_URI).map { messages ->
+                        resolver.read(messages, arrayOf(Sms._ID), "${Sms.THREAD_ID} = $id", null).use { cursor ->
+                            cursor.rows { long(Sms._ID) }.toList()
+                        }
                     }
                 resolver.delete(ContentUris.withAppendedId(Threads.CONTENT_URI, id), null, null)
                 outgoing.forget(smsIds, System.currentTimeMillis())
+                outgoing.forgetMms(mmsIds, System.currentTimeMillis())
             }
 
         private suspend fun mark(
@@ -168,40 +198,23 @@ class MessageRepository
         private fun readMms(
             conversationId: Long,
             limit: Int,
-        ): List<Message> {
-            val columns = arrayOf(Mms._ID, Mms.DATE, Mms.MESSAGE_BOX)
-            // The store also has the delivery and read reports, which are not messages.
-            val selection =
-                "${Mms.THREAD_ID} = $conversationId AND ${Mms.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS} " +
-                    "AND ${Mms.MESSAGE_TYPE} IN ($MMS_SENT, $MMS_NOTIFICATION, $MMS_RECEIVED)"
-            val order = "${Mms.DATE} DESC, ${Mms._ID} DESC"
-            return resolver.read(Mms.CONTENT_URI, columns, selection, order).use { cursor ->
-                cursor
-                    .rows {
-                        Message(
-                            id = MessageId(MessageId.Type.MMS, long(Mms._ID)),
-                            text = null,
-                            // Unlike SMS, in seconds.
-                            date = long(Mms.DATE) * MILLIS,
-                            status =
-                                when (int(Mms.MESSAGE_BOX)) {
-                                    Mms.MESSAGE_BOX_INBOX -> null
-                                    Mms.MESSAGE_BOX_OUTBOX -> MessageStatus.SUBMITTED
-                                    Mms.MESSAGE_BOX_FAILED -> MessageStatus.FAILED
-                                    else -> MessageStatus.SENT
-                                },
-                        )
-                    }.take(limit)
-                    .toList()
+        ): List<Message> =
+            resolver
+                .readMms("${Mms.THREAD_ID} = $conversationId", limit, System.currentTimeMillis())
+                .withSenders(conversationId)
+
+        /** Only in a group: in the other conversations the user already knows who writes. */
+        private fun List<Message>.withSenders(conversationId: Long): List<Message> {
+            if (none { it.incoming } || !resolver.isGroup(conversationId)) return this
+            return map { message ->
+                if (!message.incoming) return@map message
+                val key = message.id.value to message.date
+                val sender = senders.getOrPut(key) { Optional.ofNullable(resolver.senderOf(message.id.value)) }
+                message.copy(sender = sender.getOrNull())
             }
         }
 
         private companion object {
-            /** Values of the MMS standard for `X-Mms-Message-Type`. */
-            const val MMS_SENT = 128
-            const val MMS_NOTIFICATION = 130
-            const val MMS_RECEIVED = 132
-
-            const val MILLIS = 1_000L
+            const val MILLIS = SECOND
         }
     }

@@ -56,7 +56,7 @@ class GatewayDiagnosticsTest {
                     "Port" to "8080",
                     "Through a VPN" to "no",
                     "Starts with the phone" to "no",
-                    "Reads all the SMS" to "no",
+                    "Reads all the messages" to "no",
                     "Firebase" to "off",
                     "Keys" to "0 active, 0 revoked",
                     "Webhooks" to "0 on, 0 off",
@@ -100,7 +100,7 @@ class GatewayDiagnosticsTest {
             val facts = diagnostics.facts().toMap()
 
             assertEquals("yes" to "9000", facts["On"] to facts["Port"])
-            assertEquals("yes", facts["Reads all the SMS"])
+            assertEquals("yes", facts["Reads all the messages"])
             assertEquals("1 active, 1 revoked", facts["Keys"])
             assertEquals("1 on, 0 off", facts["Webhooks"])
             assertEquals("TIMEOUT 1", facts["Problems of the notices"])

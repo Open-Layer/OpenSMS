@@ -3,7 +3,6 @@ package app.opensms.core.telephony
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
-import android.telephony.SmsManager
 import app.opensms.core.model.FailureReason
 import app.opensms.core.model.OutgoingMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,7 +24,7 @@ class SmsTransport
             val subscriptionId =
                 simCards.subscriptionId(message.simSlot) ?: return Handover.Rejected(FailureReason.SIM_UNAVAILABLE)
             return try {
-                val manager = smsManager(subscriptionId)
+                val manager = context.smsManager(subscriptionId)
                 val texts = manager.divideMessage(message.text)
                 val parts = texts.indices.map { ReportKey(message.id, attempt, part = it, parts = texts.size) }
                 manager.sendMultipartTextMessage(
@@ -42,14 +41,6 @@ class SmsTransport
                 Handover.Rejected(FailureReason.NOT_ALLOWED)
             }
         }
-
-        @Suppress("DEPRECATION") // The replacement does not exist before Android 12.
-        private fun smsManager(subscriptionId: Int): SmsManager =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java).createForSubscriptionId(subscriptionId)
-            } else {
-                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
-            }
 
         private fun ReportKey.sentIntent(): PendingIntent =
             PendingIntent.getBroadcast(

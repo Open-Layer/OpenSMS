@@ -8,6 +8,11 @@ import androidx.room3.Update
 import androidx.room3.Upsert
 import app.opensms.core.model.MessageStatus
 
+internal data class MmsStatus(
+    val mmsId: Long,
+    val status: MessageStatus,
+)
+
 /** The queue. The other modules use it through [OutgoingRepository]. */
 @Dao
 @Suppress("TooManyFunctions") // They are the statements of the same tables.
@@ -79,6 +84,14 @@ internal interface MessageDao {
     /** @param smsIds one page of messages at most, because SQLite limits how many it accepts. */
     @Query("SELECT * FROM messages WHERE smsId IN (:smsIds)")
     suspend fun ofSms(smsIds: Collection<Long>): List<MessageRecord>
+
+    /** @param mmsIds as in [ofSms]. */
+    @Query("SELECT * FROM messages WHERE mmsId IN (:mmsIds)")
+    suspend fun ofMms(mmsIds: Collection<Long>): List<MessageRecord>
+
+    /** All the MMS that are in the message store. It does not have all their statuses. */
+    @Query("SELECT mmsId, status FROM messages WHERE mmsId IS NOT NULL")
+    suspend fun mmsStatuses(): List<MmsStatus>
 
     @Query("SELECT * FROM messages WHERE status IN (:statuses) ORDER BY createdAt, id")
     suspend fun withStatus(statuses: Collection<MessageStatus>): List<MessageRecord>
@@ -171,10 +184,30 @@ internal interface MessageDao {
         time: Long,
     ) {
         deleteWritten(smsIds)
-        val waiting = ofSms(smsIds).filter { it.status.waiting }
-        waiting.forEach { changeStatus(it.copy(status = MessageStatus.CANCELED, failure = null, updatedAt = time)) }
+        cancelDeleted(ofSms(smsIds), time)
         forgetNumbers(smsIds)
         forgetTexts()
+        forgetAttachments()
+    }
+
+    /** As [forget], for the MMS. The ones that the user wrote on the phone are not here. */
+    @Transaction
+    suspend fun forgetMms(
+        mmsIds: Collection<Long>,
+        time: Long,
+    ) {
+        cancelDeleted(ofMms(mmsIds), time)
+        forgetMmsNumbers(mmsIds)
+        forgetTexts()
+        forgetAttachments()
+    }
+
+    @Transaction
+    suspend fun cancelDeleted(
+        messages: List<MessageRecord>,
+        time: Long,
+    ) = messages.filter { it.status.waiting }.forEach {
+        changeStatus(it.copy(status = MessageStatus.CANCELED, failure = null, updatedAt = time))
     }
 
     @Query("DELETE FROM messages WHERE smsId IN (:smsIds) AND operationId IS NULL")
@@ -183,12 +216,22 @@ internal interface MessageDao {
     @Query("UPDATE messages SET number = NULL, smsId = NULL, stored = 1 WHERE smsId IN (:smsIds)")
     suspend fun forgetNumbers(smsIds: Collection<Long>)
 
+    @Query("UPDATE messages SET number = NULL, mmsId = NULL, stored = 1 WHERE mmsId IN (:mmsIds)")
+    suspend fun forgetMmsNumbers(mmsIds: Collection<Long>)
+
     /** The text of a request is not needed when the user deleted all its messages. */
     @Query(
         "UPDATE operations SET text = NULL WHERE text IS NOT NULL AND NOT EXISTS " +
             "(SELECT 1 FROM messages WHERE operationId = operations.id AND number IS NOT NULL)",
     )
     suspend fun forgetTexts()
+
+    /** The names of the files say something about them, so they go with the text. */
+    @Query(
+        "DELETE FROM operation_attachments WHERE NOT EXISTS " +
+            "(SELECT 1 FROM messages WHERE operationId = operation_attachments.operationId AND number IS NOT NULL)",
+    )
+    suspend fun forgetAttachments()
 
     @Query("SELECT * FROM messages WHERE operationId = :operationId AND status IN ('SCHEDULED', 'QUEUED')")
     suspend fun waiting(operationId: String): List<MessageRecord>
@@ -204,7 +247,7 @@ internal interface MessageDao {
                 failure = null,
                 updatedAt = time,
                 // If there was an attempt, the message store has it.
-                stored = it.smsId == null,
+                stored = it.smsId == null && it.mmsId == null,
             ),
         )
     }

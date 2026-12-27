@@ -76,6 +76,29 @@ The phone stores the request and answers `202`:
 
 **How many SMS a text uses.** One SMS has 160 characters, or 70 if the text has emojis or letters that are not in the basic alphabet of SMS, such as `á`, `í`, `ó` and `ú`. The letters `é`, `ñ`, `¡` and `¿` are in it. The field `segments` of each message says how many SMS it uses.
 
+## Send photos and other files
+
+A request with files sends an MMS. Use `multipart/form-data`, with one part `message` that has the same JSON, and one or more files:
+
+```bash
+curl "$OPENSMS_URL/v1/messages" \
+  -H "Authorization: Bearer $OPENSMS_API_KEY" \
+  -H "Idempotency-Key: order-1025" \
+  -F 'message={"to": "+15555550100", "message": "Your new table"};type=application/json' \
+  -F "files=@table.jpg;type=image/jpeg"
+```
+
+- The files can be photos, videos, sounds and contacts. The text is optional.
+- Every photo is sent as a JPEG, without the place and the other data that the camera wrote in it. The phone makes it smaller, so that the message fits in what the carrier of the SIM accepts. It is usually between 300 KiB and 1 MiB for the whole message. A video or a sound that does not fit is rejected with `attachments_too_large`.
+- The whole request can have 20 MiB.
+- With a list of numbers, each person receives their own message, and nobody sees the others.
+- The carriers usually charge an MMS more than an SMS, and they need the mobile data of the SIM.
+- An MMS stays at `SENT`, because the carrier does not say if it was delivered.
+
+`GET /v1/messages/{id}` lists the files in `attachments`, and `GET /v1/messages/{id}/attachments/{attachmentId}` downloads one, as the phone sent it.
+
+If an MMS fails before the phone starts to send it, for example because no SIM was ready for a day, the phone does not keep its files. Then it cannot be retried: send the request again.
+
 ## Send to many people
 
 Use a list in the same request:
@@ -192,7 +215,37 @@ The address must use `https://` with a valid certificate. In your local network,
 - Answer with a status from `200` to `299` in less than 10 seconds, and do the slow work later.
 - If your system does not answer, the phone tries again for 24 hours. **Settings > Notices to your systems > Log of notices** shows what each system received in the last 7 days, or fewer if you keep the activity for less time.
 - An event can arrive more than once: ignore an `eventId` that you already have. They can also arrive in another order: `timestamp` says when each one happened.
-- The events never have the text of the message.
+- These events never have the text of the message.
+
+### Receive the messages that arrive
+
+A webhook can also receive each SMS and MMS that arrives at the phone, for example the answers of your customers. It is off by default, because it sends private messages and verification codes out of the phone.
+
+1. In **Settings > Notices to your systems**, edit the webhook and turn on **Send the messages that arrive**.
+2. Read what the phone says, and touch **Allow**.
+
+```json
+{
+  "event": "message.received",
+  "eventId": "evt_019be2a14b6a7c1f8d2e3f4a5b6c7d8e",
+  "messageId": "sms-128",
+  "conversationId": "7",
+  "from": "+15555550100",
+  "message": "Thanks, I will pick it up today",
+  "attachments": [],
+  "slot": 0,
+  "timestamp": "2026-01-31T18:05:00.000Z"
+}
+```
+
+- It is the only event with the text of a message. Use `https://`: with `http://`, someone on the same network can read it.
+- Only the messages that arrive while the API is on. The ones that arrived before are never sent.
+- An MMS has the type, the name and the size of each file in `attachments`, but never the files. Your system can download them, from the same network, with `GET /v1/messages/{id}/attachments/{attachmentId}`, if you allowed the history.
+- The messages of the groups are not sent.
+- The phone does not keep a copy of the text. If you delete a message before your system receives its event, the event is not sent.
+- The messages of the numbers that you blocked do not arrive, so they have no event.
+- `messageId` and `conversationId` are the ones of the history, if you allowed it.
+- `slot` is `null` if the phone does not know which SIM received it.
 
 ### Choose the address in each request
 
@@ -294,13 +347,13 @@ The lists go from the newest request to the oldest. If `pagination.nextCursor` i
 
 `GET /v1/status` has the version of the app, when the API started, and the totals.
 
-## Read all the SMS of the phone
+## Read all the messages of the phone
 
-By default, a system can only read the messages that were sent through the API. To read all the SMS, turn on **Read all your SMS** in **Settings > Keys and permissions**. Only the phone can change it.
+By default, a system can only read the messages that were sent through the API. To read all the SMS and MMS, turn on **Read all your messages** in **Settings > Keys and permissions**. Only the phone can change it.
 
 > Any system with an API key will be able to read private conversations and verification codes. Turn it on only if you need it.
 
-`GET /v1/conversations` lists the conversations, and `GET /v1/conversations/{id}/messages` reads one of them, with the filters `direction` (`incoming` or `outgoing`), `status`, `since` and `before`. The groups and the MMS are not included.
+`GET /v1/conversations` lists the conversations, and `GET /v1/conversations/{id}/messages` reads one of them, with the filters `direction` (`incoming` or `outgoing`), `status`, `since` and `before`. The groups are not included. The files of an MMS are in `attachments`, and `GET /v1/messages/{id}/attachments/{attachmentId}` downloads one.
 
 ## How much you can send
 
@@ -327,15 +380,18 @@ They have the format of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457). Use 
 
 | Status | `code` | Solution |
 |---|---|---|
-| 400 | `invalid_json`, `invalid_idempotency_key`, `invalid_parameter` | Correct the request. |
+| 400 | `invalid_json`, `invalid_multipart`, `invalid_idempotency_key`, `invalid_parameter` | Correct the request. |
 | 401 | `unauthorized` | Check the API key. After 10 wrong ones, the phone blocks the address for 15 minutes. |
 | 403 | `host_not_allowed` | Use the address and the port that the phone shows, not a name. |
 | 403 | `address_not_allowed` | Connect from the same network. To use a VPN, allow it on the phone. |
 | 403 | `history_not_allowed` | Allow reading the history on the phone. |
 | 404 | `message_not_found`, `operation_not_found`, `conversation_not_found` | It does not exist, or the phone does not keep it anymore. |
+| 404 | `attachment_not_found` | The message does not have that file, or it was deleted from the phone. |
 | 409 | `not_cancelable`, `not_retryable` | Read the message again: its status changed. |
-| 413 | `request_too_large` | Divide the list. A request can have 1 MiB, about 60,000 numbers. |
+| 413 | `request_too_large` | Divide the list. A request can have 1 MiB, about 60,000 numbers, or 20 MiB with files. |
 | 422 | `invalid_recipient`, `invalid_message`, `message_too_long` and others | Correct the request. |
+| 422 | `attachments_too_large` | Send fewer files, or smaller ones. |
+| 422 | `attachment_not_supported`, `invalid_attachment` | Send photos, videos, sounds or contacts, each one with its `Content-Type`. |
 | 422 | `invalid_date` | Use a date of the next 12 months, with its time zone. Check the clock of the phone. |
 | 422 | `callback_not_allowed` | Add the address to the webhooks of the phone. |
 | 429 | `too_many_requests`, `too_many_failed_attempts` | Wait for the seconds of `Retry-After`. |

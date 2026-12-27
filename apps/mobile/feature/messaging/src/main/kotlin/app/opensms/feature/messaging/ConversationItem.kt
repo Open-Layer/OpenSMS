@@ -2,6 +2,7 @@ package app.opensms.feature.messaging
 
 import app.opensms.core.data.ContactNames
 import app.opensms.core.model.Conversation
+import app.opensms.core.model.Message
 import app.opensms.core.model.SimCard
 
 /**
@@ -10,12 +11,14 @@ import app.opensms.core.model.SimCard
  * @property title names or numbers of the recipients, or `null` if they are unknown.
  * @property number number of the only recipient, if [title] has a name instead.
  * @property sim the one of the last message, if the phone can have several.
+ * @property lastMms the last message, if it is an MMS. Android does not give its text with the conversation.
  */
 internal data class ConversationItem(
     val conversation: Conversation,
     val title: String?,
     val number: String?,
     val sim: SimCard? = null,
+    val lastMms: Message? = null,
 ) {
     /** The name of the only recipient, if it is a contact. */
     val contactName: String? get() = title.takeIf { number != null }
