@@ -2,15 +2,15 @@
 
 Open-source messaging app for Android that also works as an SMS gateway for your local network.
 
-> **Status:** in development. SMS and the API to send and read them work in development builds. There is no version to install yet.
+> **Status:** version 1.0.0 is on [Google Play](https://play.google.com/store/apps/details?id=app.opensms). It needs Android 10 or later.
 
-## What v1 will include
+## What version 1.0 includes
 
 - **Messaging app:** SMS conversations, dual SIM, search and quick replies. It replaces the default messaging app.
 - **Optional gateway:** a REST API that runs on the phone, so your own systems can send messages and find out what happens to each one, by asking or through webhooks. It is disabled by default.
 - **No servers of ours:** no accounts, no telemetry and no relay server. To send from the internet, you can use a project of your own in Firebase, which is off by default.
 
-Version 1.0 will not have MMS, so photos and group messages are lost while it is the default messaging app. It will not block numbers or forward the messages that arrive either. These functions come in later versions. See [ADR 0030](docs/adr/0030-smaller-scope-of-v1.md) and [ADR 0033](docs/adr/0033-functions-after-v1.md).
+Version 1.0 does not have MMS, so photos and group messages are lost while it is the default messaging app. It does not block numbers or forward the messages that arrive either. The code of this repository already has these functions, and they come in later versions. See [ADR 0030](docs/adr/0030-smaller-scope-of-v1.md) and [ADR 0033](docs/adr/0033-functions-after-v1.md).
 
 ## Use the app
 
@@ -61,7 +61,7 @@ Debug builds use a simulated transport and do not send real messages. Release bu
 ./gradlew assembleDebug -Popensms.realTransport=true
 ```
 
-The app can already replace the default messaging app, but photos and group messages are lost. Do not use a development build on your main phone.
+Nobody has tested MMS and groups with a real carrier yet. Do not use a development build on your main phone.
 
 On Android 10, restart the phone if you update a development build that did not have the API. Android does not give network access to it until then.
 

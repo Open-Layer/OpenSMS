@@ -94,8 +94,9 @@ date, tells their status, cancels, retries, reads the
 history and notifies through webhooks. It also accepts
 requests through Firebase.
 
-CI can sign a version when a maintainer adds the key. No
-release exists yet. See docs/releases.md.
+Version 1.0.0 is on Google Play. The functions of the
+ADR 0033 are in main, and no version has them yet. CI
+signs the versions. See docs/releases.md.
 
 The issues before December 24, 2026 are in
 https://github.com/Open-Layer/OpenSMS-legacy. See

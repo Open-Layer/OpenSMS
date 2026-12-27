@@ -18,7 +18,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Blocking numbers, from a conversation and from a list in the settings. It is the list of Android, so the phone app has the same numbers, and their calls do not arrive either.
 - Diagnostic file, in the settings: the technical data of the app, to report a problem. The user reads it on the phone, and then shares it or saves it. It never has messages, phone numbers, names, keys or addresses.
 
-## [1.0.0]
+## [1.0.0] - 2026-12-24
 
 ### Added
 
