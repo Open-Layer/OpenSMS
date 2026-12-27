@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
 import javax.inject.Inject
 
 /**
@@ -80,8 +81,7 @@ class AttachmentFiles
                 val limit = System.currentTimeMillis() - MAX_AGE
                 folder.listFiles()?.filter { it.lastModified() < limit }?.forEach { it.delete() }
                 // Never the name that the sender chose, which could point to another folder.
-                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(attachment.type) ?: "bin"
-                val copy = File(folder, "${attachment.partId}.$extension")
+                val copy = File(folder, "${attachment.partId}.${extensionOf(attachment.type)}")
                 val input = checkNotNull(context.contentResolver.openInputStream(attachment.uri())) { "No content" }
                 input.use { from -> copy.outputStream().use { to -> from.copyTo(to) } }
                 FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY", copy)
@@ -101,18 +101,65 @@ class AttachmentFiles
             guarded {
                 val type = context.contentResolver.getType(chosen)?.lowercase()
                 when {
-                    type == null || !supports(type) -> PickedFile.NotSupported
-                    type in PICTURES -> picture(chosen, limits)
-                    else -> file(chosen, type, limits.maxBytes)
+                    type == null || !supports(type) -> {
+                        PickedFile.NotSupported
+                    }
+
+                    type in PICTURES -> {
+                        val source = ImageDecoder.createSource(context.contentResolver, chosen)
+                        PickedFile.Ready(
+                            OutgoingAttachment(JPEG, "${nameOf(chosen, "image")}.jpg", source.toJpeg(limits)),
+                        )
+                    }
+
+                    else -> {
+                        file(chosen, type, limits.maxBytes)
+                    }
                 }
             } ?: PickedFile.Unreadable
+
+        /** As the other one, for a file that a client of the API sent. */
+        suspend fun read(
+            file: OutgoingAttachment,
+            limits: MmsLimits,
+            supports: (String) -> Boolean,
+        ): PickedFile =
+            guarded {
+                val type = file.type.lowercase()
+                when {
+                    !supports(type) -> {
+                        PickedFile.NotSupported
+                    }
+
+                    type in PICTURES -> {
+                        val source = ImageDecoder.createSource(ByteBuffer.wrap(file.data))
+                        val name = file.name.toSafeName() ?: "image"
+                        PickedFile.Ready(OutgoingAttachment(JPEG, "$name.jpg", source.toJpeg(limits)))
+                    }
+
+                    file.data.size > limits.maxBytes -> {
+                        PickedFile.TooLarge
+                    }
+
+                    else -> {
+                        val name = "${file.name.toSafeName() ?: "file"}.${extensionOf(type)}"
+                        PickedFile.Ready(OutgoingAttachment(type, name, file.data))
+                    }
+                }
+            } ?: PickedFile.Unreadable
+
+        /** @return the file, or a smaller picture if it does not fit, or `null` if it cannot fit. */
+        suspend fun fit(
+            attachment: OutgoingAttachment,
+            maxBytes: Int,
+        ): OutgoingAttachment? = if (attachment.data.size <= maxBytes) attachment else shrink(attachment, maxBytes)
 
         /**
          * Makes a picture smaller, so that it uses fewer bytes. Each attempt has fewer points and less quality.
          *
          * @return `null` if it is not a picture that can be made smaller, or if it does not fit even when it is small.
          */
-        suspend fun shrink(
+        private suspend fun shrink(
             attachment: OutgoingAttachment,
             maxBytes: Int,
         ): OutgoingAttachment? =
@@ -140,15 +187,11 @@ class AttachmentFiles
                 result
             }
 
-        private fun picture(
-            chosen: Uri,
-            limits: MmsLimits,
-        ): PickedFile {
+        private fun ImageDecoder.Source.toJpeg(limits: MmsLimits): ByteArray {
             val long = maxOf(limits.maxImageWidth, limits.maxImageHeight)
             val short = minOf(limits.maxImageWidth, limits.maxImageHeight)
-            val source = ImageDecoder.createSource(context.contentResolver, chosen)
             val picture =
-                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                ImageDecoder.decodeBitmap(this) { decoder, info, _ ->
                     val width = info.size.width
                     val height = info.size.height
                     // The longer side of the picture uses the larger limit, whatever its orientation.
@@ -159,7 +202,7 @@ class AttachmentFiles
                     )
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
-            return PickedFile.Ready(OutgoingAttachment(JPEG, "${nameOf(chosen, "image")}.jpg", picture.toJpeg(QUALITY)))
+            return picture.toJpeg(QUALITY)
         }
 
         /** It stops reading when the file is too large, because a video can have gigabytes. */
@@ -170,11 +213,10 @@ class AttachmentFiles
         ): PickedFile {
             val input = checkNotNull(context.contentResolver.openInputStream(chosen)) { "No content" }
             val bytes = input.use { it.readAtMost(maxBytes + 1) }
-            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
             return if (bytes.size > maxBytes) {
                 PickedFile.TooLarge
             } else {
-                PickedFile.Ready(OutgoingAttachment(type, "${nameOf(chosen, "file")}.$extension", bytes))
+                PickedFile.Ready(OutgoingAttachment(type, "${nameOf(chosen, "file")}.${extensionOf(type)}", bytes))
             }
         }
 
@@ -200,9 +242,14 @@ class AttachmentFiles
                 context.contentResolver.query(chosen, columns, null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
-            val safe = name?.substringBeforeLast('.')?.filter { it in SAFE }?.take(NAME_LENGTH)
-            return safe?.takeIf { it.isNotEmpty() } ?: usual
+            return name?.toSafeName() ?: usual
         }
+
+        private fun String.toSafeName(): String? =
+            substringBeforeLast('.').filter { it in SAFE }.take(NAME_LENGTH).takeIf { it.isNotEmpty() }
+
+        private fun extensionOf(type: String): String =
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
 
         private fun Bitmap.toJpeg(quality: Int): ByteArray =
             ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()

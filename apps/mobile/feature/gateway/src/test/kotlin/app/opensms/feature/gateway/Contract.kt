@@ -73,14 +73,15 @@ class Contract {
         assertTrue("$name is not in the document", answer.status.toString() in responses)
         val response = resolve(responses.map(answer.status.toString()))
         val (type, content) = response.map("content").entries.single()
-        assertEquals(name, type, answer.headers["content-type"]?.substringBefore(";"))
+        if (type != ANY) assertEquals(name, type, answer.headers["content-type"]?.substringBefore(";"))
         (response["headers"]?.asMap().orEmpty()).keys.forEach {
             assertTrue(
                 "$name $it",
                 it.lowercase() in answer.headers,
             )
         }
-        checkValue(name, content.asMap().map("schema"), Yaml().load(answer.body))
+        // Any other type is a file, and the document says nothing about its content.
+        if (type != ANY) checkValue(name, content.asMap().map("schema"), Yaml().load(answer.body))
     }
 
     /** Fails if the body of a webhook is not as the document says. */
@@ -139,6 +140,10 @@ class Contract {
     private fun resolve(value: Map<String, Any?>): Map<String, Any?> {
         val reference = value["\$ref"] as String? ?: return value
         return reference.removePrefix("#/").split("/").fold(document) { parent, key -> parent.map(key) }
+    }
+
+    private companion object {
+        const val ANY = "*/*"
     }
 }
 

@@ -92,17 +92,8 @@ internal class AttachmentsViewModel
             var problem: PickedFile? = null
             chosen.forEach { uri ->
                 val picked = files.read(uri, limits, mms::supports)
-                val free = limits.maxBytes - RESERVED - _draft.value.sumOf { it.data.size }
-                val fitting =
-                    (picked as? PickedFile.Ready)?.attachment?.let {
-                        if (it.data.size <=
-                            free
-                        ) {
-                            it
-                        } else {
-                            files.shrink(it, free)
-                        }
-                    }
+                val free = limits.maxFileBytes - _draft.value.sumOf { it.data.size }
+                val fitting = (picked as? PickedFile.Ready)?.let { files.fit(it.attachment, free) }
                 if (fitting != null) {
                     _draft.update { it + fitting }
                 } else {
@@ -130,9 +121,6 @@ internal class AttachmentsViewModel
         private companion object {
             /** Enough for the width of a message on a large phone. */
             const val IMAGE_SIZE = 1_024
-
-            /** What the files leave for the text and for what the format adds to each part. */
-            const val RESERVED = 16 * 1024
         }
     }
 

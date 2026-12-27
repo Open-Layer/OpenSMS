@@ -149,6 +149,7 @@ class MessageRepository
 
                     MessageId.Type.MMS -> {
                         resolver.delete(ContentUris.withAppendedId(Mms.CONTENT_URI, id.value), null, null)
+                        outgoing.forgetMms(listOf(id.value), System.currentTimeMillis())
                     }
                 }
             }
@@ -156,12 +157,16 @@ class MessageRepository
         /** Deletes all the messages of the conversation, also from the queue. */
         suspend fun deleteConversation(id: Long) =
             finishing {
-                val smsIds =
-                    resolver.read(Sms.CONTENT_URI, arrayOf(Sms._ID), "${Sms.THREAD_ID} = $id", null).use { cursor ->
-                        cursor.rows { long(Sms._ID) }.toList()
+                // SMS and MMS use the same names for these columns.
+                val (smsIds, mmsIds) =
+                    listOf(Sms.CONTENT_URI, Mms.CONTENT_URI).map { messages ->
+                        resolver.read(messages, arrayOf(Sms._ID), "${Sms.THREAD_ID} = $id", null).use { cursor ->
+                            cursor.rows { long(Sms._ID) }.toList()
+                        }
                     }
                 resolver.delete(ContentUris.withAppendedId(Threads.CONTENT_URI, id), null, null)
                 outgoing.forget(smsIds, System.currentTimeMillis())
+                outgoing.forgetMms(mmsIds, System.currentTimeMillis())
             }
 
         private suspend fun mark(

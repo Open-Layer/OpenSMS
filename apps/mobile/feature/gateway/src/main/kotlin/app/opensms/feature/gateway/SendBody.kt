@@ -5,6 +5,7 @@ import app.opensms.core.messaging.ApiClient
 import app.opensms.core.messaging.SendOptions
 import app.opensms.core.messaging.SendRequest
 import app.opensms.core.messaging.SendResult
+import app.opensms.core.model.OutgoingAttachment
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import kotlinx.serialization.json.JsonArray
@@ -17,7 +18,9 @@ import kotlinx.serialization.json.intOrNull
 /** Reads what a client wants to send. It fails with a [Problem] if something is not valid. */
 internal suspend fun ApplicationCall.receiveRequest(): SendRequest {
     val key = request.headers[IDEMPOTENCY_KEY]?.also(::checkIdempotencyKey)
-    return receiveObject().toRequest(ApiClient(request.local.remoteAddress, apiKeyId), key)
+    val client = ApiClient(request.local.remoteAddress, apiKeyId)
+    if (!hasFiles()) return receiveObject().toRequest(client, key)
+    return receiveFiles().run { message.toRequest(client, key, files) }
 }
 
 internal fun checkIdempotencyKey(key: String) {
@@ -30,18 +33,24 @@ internal fun checkIdempotencyKey(key: String) {
     }
 }
 
-/** It is the same for the requests of the network and for the ones of Firebase. */
+/**
+ * It is the same for the requests of the network and for the ones of Firebase.
+ *
+ * @param files only the ones of the network can have them. Then, the text is optional.
+ */
 internal fun JsonObject.toRequest(
     client: ApiClient,
     key: String?,
+    files: List<OutgoingAttachment> = emptyList(),
 ): SendRequest {
     if (!FIELDS.containsAll(keys)) throw invalid("unknown_field", "The valid fields are ${FIELDS.joinToString()}")
     return SendRequest(
         recipients = recipients(),
-        text = message(),
+        text = if (files.isEmpty()) message() else optional("message") { message() }.orEmpty(),
         options = SendOptions(slot(), reference(), callbackUrl(), scheduledAt()),
         client = client,
         key = key,
+        attachments = files,
     )
 }
 
@@ -94,6 +103,7 @@ private fun <T> JsonObject.optional(
 
 private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
+@Suppress("CyclomaticComplexMethod") // It is only a list.
 internal fun SendResult.Rejected.problem(): Problem =
     when (this) {
         SendResult.Rejected.KEY_REUSED -> {
@@ -123,6 +133,21 @@ internal fun SendResult.Rejected.problem(): Problem =
             invalid("message_too_long", "The text does not fit in one message, of 255 parts at most")
         }
 
+        SendResult.Rejected.FILE_NOT_SUPPORTED -> {
+            invalid(
+                "attachment_not_supported",
+                "An MMS can have photos, videos, sounds and contacts. Each part needs its Content-Type",
+            )
+        }
+
+        SendResult.Rejected.FILES_TOO_LARGE -> {
+            invalid("attachments_too_large", "The files and the text do not fit in what the carrier accepts")
+        }
+
+        SendResult.Rejected.INVALID_FILE -> {
+            invalid("invalid_attachment", "The phone cannot read one of the pictures")
+        }
+
         SendResult.Rejected.INVALID_NUMBER -> {
             invalid("invalid_recipient", "\"to\" is not a valid number. Use the E.164 format, such as +15555550100")
         }
@@ -148,7 +173,7 @@ internal fun SendResult.Rejected.problem(): Problem =
         }
     }
 
-private fun invalid(
+internal fun invalid(
     code: String,
     title: String,
 ) = Problem(HttpStatusCode.UnprocessableEntity, code, title)

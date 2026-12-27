@@ -11,6 +11,7 @@ import android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
 import android.util.Log
 import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MessageStatus
 import app.opensms.core.model.MmsDownload
 import app.opensms.core.model.MmsNotice
 import app.opensms.core.model.MmsPart
@@ -18,6 +19,7 @@ import app.opensms.core.model.OutgoingAttachment
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -289,19 +291,54 @@ class MmsStore
          *
          * @param box one of the boxes of the store.
          * @param time when it changed, in milliseconds. A message that is being sent for too long has no result.
+         * @return `false` if the message is not in the store.
          */
         suspend fun moveOutgoing(
             id: Long,
             box: Int,
             time: Long,
-        ) = withContext(Dispatchers.IO) {
-            val values =
-                ContentValues().apply {
-                    put(Mms.MESSAGE_BOX, box)
-                    put(Mms.DATE_SENT, time / SECOND)
+        ): Boolean =
+            withContext(Dispatchers.IO) {
+                val values =
+                    ContentValues().apply {
+                        put(Mms.MESSAGE_BOX, box)
+                        put(Mms.DATE_SENT, time / SECOND)
+                    }
+                resolver.update(uri(id), values, WRITTEN, null) > 0
+            }
+
+        /**
+         * Writes the status of a message of the queue. The store only has the boxes, so the screens know with its date
+         * which ones are still being sent.
+         *
+         * @return `false` if the message is not in the store.
+         */
+        internal suspend fun updateStatus(
+            id: Long,
+            record: MessageRecord,
+        ): Boolean =
+            when (record.status) {
+                // It is not a failure yet: the phone tries again at that time.
+                MessageStatus.SCHEDULED, MessageStatus.QUEUED -> {
+                    moveOutgoing(id, Mms.MESSAGE_BOX_OUTBOX, record.nextAttemptAt)
                 }
-            resolver.update(uri(id), values, WRITTEN, null)
-        }
+
+                MessageStatus.PROCESSING, MessageStatus.SUBMITTED -> {
+                    moveOutgoing(id, Mms.MESSAGE_BOX_OUTBOX, record.updatedAt)
+                }
+
+                MessageStatus.UNKNOWN -> {
+                    moveOutgoing(id, Mms.MESSAGE_BOX_OUTBOX, record.updatedAt - MMS_RESULT_TIME)
+                }
+
+                MessageStatus.SENT, MessageStatus.DELIVERED, MessageStatus.UNDELIVERED -> {
+                    moveOutgoing(id, Mms.MESSAGE_BOX_SENT, record.updatedAt)
+                }
+
+                MessageStatus.FAILED, MessageStatus.REJECTED, MessageStatus.CANCELED -> {
+                    moveOutgoing(id, Mms.MESSAGE_BOX_FAILED, record.updatedAt)
+                }
+            }
 
         private fun addresses(
             id: Long,
@@ -329,8 +366,7 @@ class MmsStore
                             MmsPart(type, name, text = string(Mms.Part.TEXT).orEmpty())
                         } else {
                             val content = ContentUris.withAppendedId(Mms.Part.CONTENT_URI, long(Mms.Part._ID))
-                            val input = checkNotNull(resolver.openInputStream(content)) { "The message store failed" }
-                            MmsPart(type, name, data = input.use { it.readBytes() })
+                            MmsPart(type, name, data = resolver.readFile(content))
                         }
                     }.toList()
             }
@@ -436,8 +472,12 @@ class MmsStore
                 }
             val inserted = resolver.insert(uri(id).buildUpon().appendPath("part").build(), values)
             val data = part.data ?: return
-            val output = checkNotNull(inserted?.let(resolver::openOutputStream)) { "The message store failed" }
-            output.use { it.write(data) }
+            try {
+                checkNotNull(inserted?.let(resolver::openOutputStream)) { STORE_FAILED }.use { it.write(data) }
+            } catch (e: IOException) {
+                // For example, because the phone is full. The callers know the errors of the store like this one.
+                throw IllegalStateException(STORE_FAILED, e)
+            }
         }
 
         private fun downloadOf(
@@ -466,6 +506,7 @@ class MmsStore
 
         private companion object {
             const val UNKNOWN_SENDER = "Unknown"
+            const val STORE_FAILED = "The message store failed"
 
             /** The store accepts messages out of any conversation, and no screen shows them. */
             const val NO_CONVERSATION = 0L

@@ -1,7 +1,6 @@
 package app.opensms.feature.gateway
 
 import app.opensms.core.data.DeliveryRecord
-import app.opensms.core.data.Operations
 import app.opensms.core.data.PendingDelivery
 import app.opensms.core.data.WebAddress
 import app.opensms.core.data.WebhookOutbox
@@ -20,7 +19,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Tells the systems of the user what happens to the messages. See docs/adr/0023-webhooks-of-the-messages.md.
+ * Tells the systems of the user what happens to the messages. See docs/adr/0023-webhooks-of-the-messages.md, and
+ * docs/adr/0033-functions-after-v1.md for the messages that arrive.
  *
  * Each webhook has its own turn, so a slow system does not delay the others.
  */
@@ -29,7 +29,7 @@ internal class WebhookSender
     constructor(
         private val webhooks: Webhooks,
         private val outbox: WebhookOutbox,
-        private val operations: Operations,
+        private val bodies: EventBodies,
         private val box: SecretBox,
         private val transport: WebhookTransport,
         private val timer: WebhookTimer,
@@ -54,7 +54,9 @@ internal class WebhookSender
                 timer.keepAwake()
                 val result = next.record.after(send(webhook, next), timer.now)
                 outbox.update(result)
-                failures = if (result.problem == null) 0 else failures + 1
+                // A message that the user deleted says nothing about the system.
+                val judged = result.problem != DeliveryProblem.MESSAGE_DELETED
+                if (judged) failures = if (result.problem == null) 0 else failures + 1
                 // If the system does not work, its other events do not insist either.
                 if (failures > 0) timer.waitUntil(result.updatedAt + pauseAfter(failures), id)
             }
@@ -79,11 +81,23 @@ internal class WebhookSender
             webhook: WebhookRecord,
             delivery: PendingDelivery,
         ): WebhookAnswer {
-            val secret = box.open(webhook.secret) ?: return WebhookAnswer(problem = DeliveryProblem.NO_SECRET)
-            val address =
-                checkNotNull(WebAddress.parse(delivery.record.url ?: webhook.url)) { "The address is not valid" }
-            val body = delivery.toJson(operations.find(delivery.record.operationId)).toString()
-            val eventId = delivery.record.eventId
+            val secret = box.open(webhook.secret)
+            val body = bodies.of(webhook, delivery)
+            return when {
+                secret == null -> WebhookAnswer(problem = DeliveryProblem.NO_SECRET)
+                body.json == null -> WebhookAnswer(problem = body.problem)
+                else -> post(webhook, delivery.record, secret, body.json)
+            }
+        }
+
+        private suspend fun post(
+            webhook: WebhookRecord,
+            record: DeliveryRecord,
+            secret: String,
+            body: String,
+        ): WebhookAnswer {
+            val address = checkNotNull(WebAddress.parse(record.url ?: webhook.url)) { "The address is not valid" }
+            val eventId = record.eventId
             val time = timer.now / SECOND
             val headers =
                 mapOf(
@@ -107,7 +121,7 @@ internal fun DeliveryRecord.after(
     val next = now + if (answer.status == null) minOf(wait, LONGEST_PAUSE) else wait
     return copy(
         attempts = attempts + 1,
-        nextAttemptAt = next.takeIf { answer.problem != null && it < createdAt + MAX_AGE },
+        nextAttemptAt = next.takeIf { answer.problem?.temporary == true && it < createdAt + MAX_AGE },
         answer = answer.status,
         problem = answer.problem,
         updatedAt = now,

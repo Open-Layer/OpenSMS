@@ -4,6 +4,7 @@ import app.opensms.core.data.HistoryFilter
 import app.opensms.core.data.MessageFilter
 import app.opensms.core.data.OperationFilter
 import app.opensms.core.data.Position
+import app.opensms.core.messaging.ConversationMessage
 import app.opensms.core.model.MessageStatus
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
@@ -32,11 +33,11 @@ internal class ApiQuery(
     val after: Position? = read(CURSOR, NEXT, ::position)
 
     /** As [after], in the message store of Android, where the identifiers are numbers. */
-    val afterSms: Position? get() =
+    val afterStored: Position? get() =
         read(
             CURSOR,
             NEXT,
-        ) { text -> position(text)?.takeIf { it.id.toLongOrNull() != null } }
+        ) { text -> position(text)?.takeIf { it.id.removePrefix(ConversationMessage.MMS_ID).toLongOrNull() != null } }
 
     // Many clients forget to encode the "+", which then arrives as a space.
     val number: String? = read(TO, "a number") { it.replaceFirst(FIRST_SPACE, "+").ifBlank { null } }
