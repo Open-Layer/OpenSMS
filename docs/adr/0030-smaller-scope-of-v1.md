@@ -1,6 +1,6 @@
 # 0030 — Smaller scope of v1
 
-- Status: Accepted
+- Status: Accepted, partly superseded by [ADR 0033](0033-functions-after-v1.md)
 - Date: 2026-12-24
 - Related issue: none. The maintainer decided it directly. The work was in [#29](https://github.com/Open-Layer/OpenSMS-legacy/issues/29), [#36](https://github.com/Open-Layer/OpenSMS-legacy/issues/36), [#39](https://github.com/Open-Layer/OpenSMS-legacy/issues/39) to [#43](https://github.com/Open-Layer/OpenSMS-legacy/issues/43) and [#46](https://github.com/Open-Layer/OpenSMS-legacy/issues/46).
 
@@ -40,3 +40,5 @@ What the previous ADRs say about these functions no longer applies, also in the 
 ## Supersedes / Superseded by
 
 Changes the scope of [ADR 0001](0001-product-scope-v1.md). Removes the MMS and their attachments from [ADR 0007](0007-rest-api-contract-v1.md), [ADR 0010](0010-persistence-and-data-protection.md), [ADR 0011](0011-default-sms-role-and-mms.md), [ADR 0014](0014-testing-strategy-and-ci.md) and [ADR 0018](0018-history-of-the-api.md), the incoming messages from [ADR 0009](0009-webhooks.md), and the diagnostic file from [ADR 0010](0010-persistence-and-data-protection.md).
+
+[ADR 0033](0033-functions-after-v1.md) adds these functions after v1.0.
