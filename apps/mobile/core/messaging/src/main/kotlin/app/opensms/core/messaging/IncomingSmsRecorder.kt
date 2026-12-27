@@ -15,19 +15,36 @@ import javax.inject.Inject
  */
 internal class IncomingSmsRecorder(
     private val save: suspend (IncomingSms) -> Long?,
-    private val listener: IncomingMessageListener,
+    private val listeners: Set<IncomingMessageListener>,
 ) : IncomingSmsHandler {
     @Inject
-    constructor(store: SmsStore, listener: IncomingMessageListener) : this(store::saveIncoming, listener)
+    constructor(
+        store: SmsStore,
+        listeners: Set<@JvmSuppressWildcards IncomingMessageListener>,
+    ) : this(store::saveIncoming, listeners)
 
     override suspend fun onSms(sms: IncomingSms) {
         repeat(ATTEMPTS) { attempt ->
             if (attempt > 0) delay(RETRY_MILLIS)
             val id = trySave(sms)
-            if (id != null) return listener.onStored(id)
+            if (id != null) return announce(id)
         }
         Log.e(TAG, "An incoming SMS could not be stored")
     }
+
+    /** One that fails must not hide the message from the others. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun announce(smsId: Long) =
+        listeners.forEach { listener ->
+            try {
+                listener.onStored(smsId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // The message of the exception could contain data of the SMS.
+                Log.w(TAG, "An incoming SMS could not be announced: ${e.javaClass.simpleName}")
+            }
+        }
 
     @Suppress("TooGenericExceptionCaught") // The store runs in another process and can fail in many ways.
     private suspend fun trySave(sms: IncomingSms): Long? =
