@@ -1,6 +1,6 @@
 # Google Play
 
-The texts and images of the page of OpenSMS in Google Play go in this folder. The app is not in Google Play yet: the [declarations](declarations.md) say what the first submission needs and what to answer, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
+The texts and images of the page of OpenSMS in Google Play go in this folder. Version 1.0.0 is in Google Play since December 24, 2026. The texts of this folder are for version 1.1.0, which has not been sent yet. The [declarations](declarations.md) say what each submission needs and what to answer, and [ADR 0013](../adr/0013-distribution-and-signing.md) has the decisions.
 
 ## Addresses
 

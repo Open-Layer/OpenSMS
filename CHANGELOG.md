@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0]
+
 ### Added
 
 - Receiving MMS. The phone downloads each message when the carrier announces it, and the conversation shows its text, its photos and its other files. If the download fails, the user can try again.
