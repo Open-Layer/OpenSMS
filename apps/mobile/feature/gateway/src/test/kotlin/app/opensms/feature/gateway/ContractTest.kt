@@ -8,8 +8,12 @@ import android.provider.Telephony.Sms
 import android.telephony.SubscriptionManager
 import androidx.test.core.app.ApplicationProvider
 import app.opensms.core.data.FakeMessageStore
+import app.opensms.core.data.MmsStore
 import app.opensms.core.model.FailureReason
+import app.opensms.core.model.IncomingMms
 import app.opensms.core.model.MessageAddress
+import app.opensms.core.model.MmsNotice
+import app.opensms.core.model.MmsPart
 import app.opensms.core.model.WebhookEvent
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -70,6 +74,7 @@ class ContractTest {
         checkMessages()
         checkChanges()
         checkErrors()
+        checkFiles()
         checkLists()
         contract.operations.forEach { checkAccess(it) }
 
@@ -150,6 +155,133 @@ class ContractTest {
         MESSAGES.forEach { assertProblem(404, "message_not_found", call(it, id = "other")) }
         OPERATIONS.forEach { assertProblem(404, "operation_not_found", call(it, id = "other")) }
         useSecondSim(true)
+    }
+
+    private fun checkFiles() {
+        val message = """{"to":"+15555550103","message":"Listen","slot":0}"""
+        val accepted = sendFiles(message, SONG)
+        assertEquals(202 to "QUEUED", accepted.status to accepted.json().text("status"))
+        val operation = accepted.json().text("operationId")
+        val id = list("GET /v1/operations/{id}/messages", "messages", id = operation).single().text("messageId")
+        val attachment = "GET /v1/messages/{id}/attachments/{attachmentId}"
+
+        fun checkSent(status: String) {
+            val sent = call("GET /v1/messages/{id}", id = id).json()
+            assertEquals(listOf(status, "Listen", "1"), listOf("status", "message", "segments").map { sent.text(it) })
+            val file = """{"attachmentId":"1","type":"audio/mpeg","name":"song.mp3","size":4}"""
+            assertEquals("[$file]", sent.getValue("attachments").toString())
+            val content = call(attachment, id = id)
+            assertEquals(200 to "ABCD", content.status to content.body)
+            assertEquals("audio/mpeg", content.headers["content-type"])
+            assertEquals("attachment; filename=song.mp3", content.headers["content-disposition"])
+        }
+        checkSent("QUEUED")
+        sendDue()
+        assertEquals("Listen", messaging.sentMms.single().text)
+        checkSent("SUBMITTED")
+
+        // The text is optional, and a repeated request does not send anything.
+        val onlyFile = """{"to":"+15555550103"}"""
+        assertEquals(202, sendFiles(onlyFile, SONG, key = "file").status)
+        assertEquals("true", sendFiles(onlyFile, SONG, key = "file").headers["idempotency-replayed"])
+        val other = SONG.replace("ABCD", "ABCE")
+        assertProblem(422, "idempotency_key_reused", sendFiles(onlyFile, other, key = "file"))
+
+        assertProblem(
+            422,
+            "attachment_not_supported",
+            sendFiles(message, SONG.replace("audio/mpeg", "application/pdf")),
+        )
+        assertProblem(422, "attachments_too_large", sendFiles(message, SONG.replace("ABCD", "A".repeat(400_000))))
+        assertProblem(422, "invalid_attachment", sendFiles(message, SONG.replace("ABCD", "")))
+        assertProblem(422, "invalid_attachment", sendFiles(message))
+        assertProblem(422, "invalid_message", sendFiles(json = null, SONG))
+        assertProblem(422, "invalid_message", sendFiles("""{"to":"+15555550103","message":" "}""", SONG))
+        assertProblem(422, "unknown_field", sendFiles(message, SONG.replace("; filename=\"song.mp3\"", "")))
+        assertProblem(400, "invalid_json", sendFiles("{", SONG))
+        assertProblem(422, "invalid_message", send("no parts", type = MULTIPART))
+        // The connection ended before the last part.
+        val json = "Content-Disposition: form-data; name=\"message\"\r\n\r\n$message"
+        val cut = "--$BOUNDARY\r\n$json\r\n--$BOUNDARY\r\n$SONG"
+        assertProblem(400, "invalid_multipart", send(cut, type = MULTIPART))
+        assertProblem(400, "invalid_multipart", send("$cut\r\n--$BOUNDARY", type = MULTIPART))
+        val before = operations()
+        client.sendAndHangUp(
+            "/v1/messages",
+            mapOf("Authorization" to "Bearer $valid", "Content-Type" to MULTIPART),
+            cut,
+        )
+        assertEquals(before, operations())
+        assertProblem(400, "invalid_multipart", send("no boundary", type = "multipart/form-data"))
+        val large = SONG.replace("ABCD", "A".repeat(MAX_FILES_BYTES.toInt()))
+        assertProblem(413, "request_too_large", sendFiles(message, large))
+        assertProblem(413, "request_too_large", sendFiles(message, *Array(MAX_FILES_BYTES.toInt() / 1024) { SONG }))
+        assertProblem(413, "request_too_large", sendFiles(message.replace("Listen", "a".repeat(1024 * 1024)), SONG))
+
+        assertProblem(404, "message_not_found", call(attachment, id = "other"))
+        assertProblem(404, "attachment_not_found", call(attachment, id = id, attachmentId = "2"))
+        assertProblem(404, "attachment_not_found", call(attachment, id = id, attachmentId = "x"))
+        checkFilesOfPhone(attachment)
+    }
+
+    private fun checkFilesOfPhone(attachment: String) {
+        val mmsId = receiveMms("+15555550109")
+        assertProblem(403, "history_not_allowed", call(attachment, id = "mms-$mmsId"))
+        allowHistory(true)
+        assertEquals(200 to "ABCD", call(attachment, id = "mms-$mmsId").run { status to body })
+        listOf(
+            "mms-999",
+            "mms-x",
+            "mms-",
+        ).forEach { assertProblem(404, "message_not_found", call(attachment, id = it)) }
+        val conversation =
+            list(
+                "GET /v1/conversations",
+                "conversations",
+            ).single { it.text("number") == "+15555550109" }.text("conversationId")
+        val received = list("GET /v1/conversations/{id}/messages", "messages", id = conversation).single()
+        assertEquals(
+            listOf("mms-$mmsId", "incoming", "+15555550109", "Look", "null"),
+            listOf("messageId", "direction", "from", "message", "segments").map { received.text(it) },
+        )
+        val file = """{"attachmentId":"1","type":"audio/mpeg","name":null,"size":4}"""
+        assertEquals("[$file]", received.getValue("attachments").toString())
+        allowHistory(false)
+    }
+
+    private fun operations(): String =
+        call("GET /v1/operations")
+            .json()
+            .getValue("pagination")
+            .jsonObject
+            .text("total")
+
+    private fun receiveMms(from: String): Long =
+        runBlocking {
+            val sender = MessageAddress(from)
+            val store = MmsStore(application)
+            val notice = MmsNotice(sender, "http://mmsc/1", "T1", expiresAt = 0, receivedAt = 0, subscriptionId = 5)
+            val parts =
+                listOf(
+                    MmsPart("text/plain", null, text = "Look"),
+                    MmsPart("audio/mpeg", null, data = "ABCD".toByteArray()),
+                )
+            val mms = IncomingMms(sender, listOf(MessageAddress("+15555550190")), null, sentAt = 0, "id-1", parts)
+            checkNotNull(store.saveDownloaded(checkNotNull(store.saveNotice(notice)), mms, receivedAt = 0))
+        }
+
+    /** @param parts as they are written in the body, with their headers. */
+    private fun sendFiles(
+        json: String?,
+        vararg parts: String,
+        key: String? = null,
+    ): Answer {
+        val message =
+            json?.let {
+                "Content-Disposition: form-data; name=\"message\"\r\nContent-Type: application/json\r\n\r\n$it"
+            }
+        val body = (listOfNotNull(message) + parts).joinToString("") { "--$BOUNDARY\r\n$it\r\n" } + "--$BOUNDARY--\r\n"
+        return send(body, key, MULTIPART)
     }
 
     private fun useSecondSim(use: Boolean) = runBlocking { messaging.pool.enable(slot = 1, enabled = use) }
@@ -432,16 +564,24 @@ class ContractTest {
     ) = call("POST /v1/messages", headers + mapOf("Content-Type" to type, "Idempotency-Key" to key), body = body)
 
     /** Every answer is compared with the document. */
+    @Suppress("LongParameterList") // Each operation uses some of them.
     private fun call(
         operation: String,
         headers: Map<String, String?> = emptyMap(),
         id: String = "id",
         body: String? = null,
         query: String = "",
+        attachmentId: String = "1",
     ): Answer {
         val (method, path) = operation.split(" ")
         val all = mapOf("Authorization" to "Bearer $valid") + headers
-        val answer = client.send(method, path.replace("{id}", id) + query, all, body)
+        val answer =
+            client.send(
+                method,
+                path.replace("{id}", id).replace("{attachmentId}", attachmentId) + query,
+                all,
+                body,
+            )
         contract.check(operation, answer)
         seen += "$operation ${answer.status}"
         return answer
@@ -474,6 +614,11 @@ class ContractTest {
         .buildSubscriptionInfo()
 
     private companion object {
+        const val BOUNDARY = "part-of-the-test"
+        const val MULTIPART = "multipart/form-data; boundary=$BOUNDARY"
+        const val SONG =
+            "Content-Disposition: form-data; name=\"files\"; filename=\"song.mp3\"\r\n" +
+                "Content-Type: audio/mpeg\r\n\r\nABCD"
         val MESSAGES =
             listOf("GET /v1/messages/{id}", "POST /v1/messages/{id}/cancel", "POST /v1/messages/{id}/retry")
         val OPERATIONS =

@@ -13,7 +13,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Sending MMS from a conversation: photos, videos, sounds and contacts. A photo is made smaller if the carrier needs it, and the app says before sending if a file does not fit or cannot go.
 - Conversations of groups. Each message says who wrote it, and the answers go to everyone, also from the notification. When the user writes to several people, they choose between separate messages and a group.
 - The list of conversations shows the text of the last MMS.
-- The event `message.received`: a webhook can receive each SMS that arrives, with its sender and its text. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
+- MMS in the API. A request with `multipart/form-data` sends photos and other files, `GET /v1/messages/{id}/attachments/{attachmentId}` downloads them, and the history has the MMS of the phone.
+- The event `message.received`: a webhook can receive each SMS and MMS that arrives, with its sender, its text, and the type and size of its files. It is off by default, each webhook has its own switch for it, and the phone asks before turning it on.
 
 ## [1.0.0]
 

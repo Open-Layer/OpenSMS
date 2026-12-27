@@ -26,6 +26,7 @@ class ApiDocsTest {
     fun `the screen explains everything that the contract has`() {
         assertEquals(contract.operations, Endpoint.entries.map { "${it.method} ${it.path}" }.toSet())
         assertEquals(contract.fieldsOf("NewMessages"), SendField.entries.map { it.title }.toSet())
+        assertEquals(contract.fieldsOf("NewMessages"), contract.fieldsOf("NewMms"))
         val texts = MessageStatus.entries.map { application.getString(it.explanation()) }
         assertEquals("Two statuses have the same text", texts.size, texts.toSet().size)
     }

@@ -14,6 +14,7 @@ import app.opensms.core.model.MessageStatus
  * @property number `null` if the user wrote the message on the phone, because the message store has it, or if the user
  *   deleted it.
  * @property smsId identifier of the message in the message store, or `null` until OpenSMS starts to send it.
+ * @property mmsId as [smsId], if it is an MMS.
  * @property requestedSlot the SIM that has to send it, or `null` if any of them can do it.
  * @property simSlot the SIM of the last attempt.
  * @property failure reason of the last failure, also while the message waits for another attempt.
@@ -37,6 +38,7 @@ import app.opensms.core.model.MessageStatus
     ],
     indices = [
         Index("smsId", unique = true),
+        Index("mmsId", unique = true),
         Index("operationId"),
         Index("status", "nextAttemptAt"),
         Index("createdAt", "id"),
@@ -47,6 +49,7 @@ data class MessageRecord(
     val operationId: String? = null,
     val number: String? = null,
     val smsId: Long? = null,
+    val mmsId: Long? = null,
     val requestedSlot: Int? = null,
     val simSlot: Int? = null,
     val status: MessageStatus = MessageStatus.QUEUED,

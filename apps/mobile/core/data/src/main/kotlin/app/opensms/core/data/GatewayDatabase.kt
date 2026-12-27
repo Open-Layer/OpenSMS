@@ -17,6 +17,7 @@ import javax.inject.Singleton
 @Database(
     entities = [
         OperationRecord::class,
+        AttachmentRecord::class,
         MessageRecord::class,
         AttemptRecord::class,
         PartRecord::class,
@@ -29,7 +30,7 @@ import javax.inject.Singleton
         DeliveryRecord::class,
         PositionRecord::class,
     ],
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 3, to = 4),
@@ -37,6 +38,7 @@ import javax.inject.Singleton
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 internal abstract class GatewayDatabase : RoomDatabase() {

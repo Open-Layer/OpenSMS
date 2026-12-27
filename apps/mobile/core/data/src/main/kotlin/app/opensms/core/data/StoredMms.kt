@@ -55,11 +55,10 @@ internal fun ContentResolver.readMms(
     limit: Int,
     now: Long,
 ): List<Message> {
-    val kinds = "${Mms.MESSAGE_TYPE} IN ($MMS_SENT, $NOTICE, $RECEIVED)"
-    val drafts = "${Mms.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS}"
+    val kinds = "${Mms.MESSAGE_TYPE} IN ($MMS_SENT, $NOTICE, $RECEIVED) AND $NOT_MMS_DRAFT"
     val order = "${Mms.DATE} DESC, ${Mms._ID} DESC"
     val rows =
-        read(Mms.CONTENT_URI, MMS_COLUMNS, "($selection) AND $drafts AND $kinds", order).use { cursor ->
+        read(Mms.CONTENT_URI, MMS_COLUMNS, "($selection) AND $kinds", order).use { cursor ->
             cursor.rows { MmsRow(long(Mms._ID), mms(now), subject()) }.take(limit).toList()
         }
     val parts = readParts(rows.map { it.id })
@@ -119,13 +118,8 @@ private fun Cursor.mms(now: Long): Message =
 
                 // Android answers in a few minutes. After that, nobody knows whether the message was sent.
                 Mms.MESSAGE_BOX_OUTBOX -> {
-                    if (now - sendingSince() <
-                        SEND_TIME
-                    ) {
-                        MessageStatus.SUBMITTED
-                    } else {
-                        MessageStatus.UNKNOWN
-                    }
+                    val isGoing = now - sendingSince() < MMS_RESULT_TIME
+                    if (isGoing) MessageStatus.SUBMITTED else MessageStatus.UNKNOWN
                 }
 
                 Mms.MESSAGE_BOX_FAILED -> {
@@ -228,4 +222,8 @@ private const val STATUS_DOWNLOADING = 129
 private const val STATUS_FAILED = 130
 private const val STATUS_GONE = 135
 private const val DOWNLOAD_TIME = 10 * 60 * SECOND
-private const val SEND_TIME = 10 * 60 * SECOND
+
+/** Until when a message can still have a result, in milliseconds. */
+const val MMS_RESULT_TIME = 10 * 60 * SECOND
+
+internal const val NOT_MMS_DRAFT = "${Mms.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS}"

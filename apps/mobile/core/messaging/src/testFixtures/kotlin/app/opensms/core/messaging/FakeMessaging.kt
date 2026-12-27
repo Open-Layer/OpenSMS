@@ -2,6 +2,7 @@ package app.opensms.core.messaging
 
 import android.app.Application
 import android.app.role.RoleManager
+import app.opensms.core.data.AttachmentFiles
 import app.opensms.core.data.InMemoryRepositories
 import app.opensms.core.data.MmsStore
 import app.opensms.core.model.FailureReason
@@ -31,13 +32,13 @@ class FakeMessaging(
 
     val transport = RecordingTransport()
     val sent: List<OutgoingMessage> get() = transport.sent
+    val mmsSends = RecordingMmsSends()
     val settings = SendingSettings(repositories.settings)
     val queue = newQueue()
     val destinations = DestinationSettings(repositories.settings, repositories.audit, clock)
     val access = MessagingAccess(SmsRole(application))
-    val mmsSends = RecordingMmsSends()
     val mmsStore = MmsStore(application)
-    private val mmsOutbox = MmsOutbox(mmsStore, mmsSends, access, clock)
+    private val mmsOutbox = MmsOutbox(mmsStore, mmsSends, access, queue, clock)
     val sender = MessageSender(queue, repositories.outgoing, repositories.messages, sims, transport, mmsOutbox)
     val mms = MmsSender(mmsOutbox, sender)
 
@@ -55,7 +56,16 @@ class FakeMessaging(
 
     /** Where the results of the MMS arrive, as when Android reports them. */
     val mmsHandler: MmsSendHandler get() = mmsOutbox
-    val history = ApiHistory(repositories.history, sender)
+    val history = ApiHistory(repositories.history, repositories.mmsHistory, sender)
+    val files =
+        ApiFiles(
+            AttachmentFiles(application),
+            mmsSends,
+            pool,
+            repositories.operations,
+            repositories.mmsHistory,
+            repositories.files,
+        )
     val api = newApi(queue)
 
     init {
@@ -67,7 +77,7 @@ class FakeMessaging(
     fun newQueue() =
         SendQueue(
             repositories.outgoing,
-            transport,
+            QueueTransport(transport, mmsSends),
             SmsRole(application),
             pool,
             settings,
@@ -76,7 +86,7 @@ class FakeMessaging(
 
     fun newApi(queue: SendQueue = newQueue()): ApiMessages {
         val numbers = PhoneNumbers(destinations, Destinations(EmergencyNumbers(application)))
-        return ApiMessages(queue, repositories.operations, sender, numbers, pool, clock)
+        return ApiMessages(queue, repositories.operations, sender, numbers, pool, files, clock)
     }
 
     /** Sends what the API has to send now, as while it is on. */

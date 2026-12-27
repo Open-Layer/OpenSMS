@@ -39,6 +39,9 @@ internal interface OperationDao {
     @Insert
     suspend fun insert(messages: List<MessageRecord>)
 
+    @Insert
+    suspend fun insertAttachments(attachments: List<AttachmentRecord>)
+
     @Query(
         "INSERT INTO message_events (messageId, status, failure, simSlot, createdAt) " +
             "SELECT id, status, failure, simSlot, updatedAt FROM messages WHERE operationId = :id ORDER BY id",
@@ -49,8 +52,10 @@ internal interface OperationDao {
     suspend fun add(
         operation: OperationRecord,
         messages: List<MessageRecord>,
+        attachments: List<AttachmentRecord> = emptyList(),
     ) {
         insert(operation)
+        insertAttachments(attachments)
         insert(messages)
         insertEvents(operation.id)
     }
@@ -101,7 +106,11 @@ internal interface OperationDao {
     suspend fun stats(): List<StatusCount>
 
     @Query("$MESSAGES WHERE m.id = :id")
-    suspend fun message(id: String): ApiMessage?
+    suspend fun message(id: String): MessageRow?
+
+    /** @param ids one page of operations at most, because SQLite limits how many it accepts. */
+    @Query("SELECT * FROM operation_attachments WHERE operationId IN (:ids) ORDER BY operationId, position")
+    suspend fun attachments(ids: Collection<String>): List<AttachmentRecord>
 
     /** The ones of the same request are in the order in which the client wrote them. */
     @Query(
@@ -120,7 +129,7 @@ internal interface OperationDao {
         lastDate: Long?,
         lastId: String?,
         limit: Int,
-    ): List<ApiMessage>
+    ): List<MessageRow>
 
     @Query("SELECT COUNT(*) FROM messages m JOIN operations o ON o.id = m.operationId WHERE $CONDITIONS")
     suspend fun countMessages(

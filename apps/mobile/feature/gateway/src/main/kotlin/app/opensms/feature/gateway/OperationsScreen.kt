@@ -148,4 +148,5 @@ private fun OperationDetails(
 }
 
 @Composable
-private fun Operation.text(): String = record.text ?: stringResource(R.string.gateway_deleted)
+private fun Operation.text(): String =
+    record.text?.ifEmpty { stringResource(R.string.gateway_only_files) } ?: stringResource(R.string.gateway_deleted)

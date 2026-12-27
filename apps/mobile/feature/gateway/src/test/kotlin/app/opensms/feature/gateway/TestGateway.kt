@@ -20,6 +20,7 @@ internal class TestGateway(
             GatewayAccess(keys, RequestLimit(clock), FailedAttempts(clock), repositories.audit, clock),
             PhoneApi(application, messaging.api, repositories.operations),
             MessagesApi(messaging.api, repositories.operations),
+            AttachmentsApi(messaging.files, repositories.operations, settings),
             HistoryApi(messaging.history, settings),
         )
 

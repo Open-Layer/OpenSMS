@@ -21,6 +21,11 @@ internal fun SendRequest.contentHash(): String? {
     // The other fields start with their length. Without these ones, the hash is the same as in the previous versions.
     options.scheduledAt?.let { mac.update("scheduledAt:$it".encodeToByteArray()) }
     options.callbackUrl?.let { mac.update("callbackUrl:$it".encodeToByteArray()) }
+    attachments.forEach { file ->
+        listOf(file.type, file.name).forEach { mac.update("file:${it.length}:$it".encodeToByteArray()) }
+        mac.update("${file.data.size}:".encodeToByteArray())
+        mac.update(file.data)
+    }
     return mac.doFinal().toHex()
 }
 
