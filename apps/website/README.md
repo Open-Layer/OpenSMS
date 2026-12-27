@@ -30,7 +30,7 @@ npm run dev
 
 ## Google Play
 
-The badge of the home page opens the address of the app. Google Play answers "not found" until the app is public, so the page says that there is no version to install, without the badge. When the app is public, change `published` to `true` in `src/googlePlay.ts`.
+The badge of the home page opens the address of the app, which is public since December 24, 2026. If Google Play removes it, change `published` to `false` in `src/googlePlay.ts`: the page then says that there is no version to install, without the badge.
 
 Google Play [asks for a privacy policy](https://support.google.com/googleplay/android-developer/answer/10144311) in a public address before it accepts the app. For this reason, publish the website before you send the app to review.
 

@@ -4,6 +4,8 @@ OpenSMS turns an Android phone into an SMS gateway for your own systems. They se
 
 [openapi.yaml](openapi.yaml) is the complete reference. You can open it in any OpenAPI viewer or generate a client from it. The phone also has it, with a summary and examples for its own address, in **API > How to use it**.
 
+> **This guide is of the code in `main`.** Version 1.0.0 does not have MMS or the event `message.received`. If you use that version, read [its guide](https://github.com/Open-Layer/OpenSMS/blob/d61dbba71bd71295699ab95021f2dc7f57efe4d4/docs/api-guide.md).
+
 > **The API does not encrypt what it sends.** Someone else on the same network could read the messages and the API key. Use it only on a network that you trust, or through a VPN.
 
 ## Turn it on
