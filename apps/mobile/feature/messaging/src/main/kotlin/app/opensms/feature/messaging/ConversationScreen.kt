@@ -107,6 +107,7 @@ fun ConversationScreen(
         onRetry = viewModel::retry,
         onDelete = viewModel::delete,
         onSendAgain = { send { viewModel.sendAgain(it) } },
+        mms = rememberMmsActions(snackbar),
         onDeleteConversation = {
             viewModel.deleteConversation()
             onBack()
@@ -136,6 +137,7 @@ private fun ConversationLayout(
     onRetry: () -> Unit,
     onDelete: (MessageId) -> Unit,
     onSendAgain: (MessageId) -> Unit,
+    mms: MmsActions,
     onDeleteConversation: () -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
@@ -159,7 +161,7 @@ private fun ConversationLayout(
         when (state) {
             LoadState.Loading -> Box(Modifier.fillMaxSize())
             LoadState.Failed -> FailedNotice(onRetry, Modifier.padding(padding))
-            is LoadState.Ready -> MessageList(state.value, found, padding, onLoadMore, onDelete, onSendAgain)
+            is LoadState.Ready -> MessageList(state.value, found, padding, mms, onLoadMore, onDelete, onSendAgain)
         }
     }
     if (deleting) {
@@ -240,6 +242,7 @@ private fun MessageList(
     conversation: ConversationState,
     found: MessageId?,
     padding: PaddingValues,
+    mms: MmsActions,
     onLoadMore: () -> Unit,
     onDelete: (MessageId) -> Unit,
     onSendAgain: (MessageId) -> Unit,
@@ -280,6 +283,7 @@ private fun MessageList(
                 previousDate = messages.getOrNull(index + 1)?.date,
                 sim = conversation.sims[message.subscriptionId],
                 found = message.id == found,
+                mms = mms,
                 onDelete = { onDelete(message.id) },
                 onSendAgain = { onSendAgain(message.id) },
             )
@@ -321,6 +325,7 @@ private fun ConversationScreenPreview() {
             onRetry = {},
             onDelete = {},
             onSendAgain = {},
+            mms = MmsActions(loadImage = { null }, onOpen = {}, onDownload = {}),
             onDeleteConversation = {},
         ) { MessageInputPreview() }
     }

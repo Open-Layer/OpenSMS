@@ -12,7 +12,6 @@ import app.opensms.core.model.Conversation
 import app.opensms.core.model.Message
 import app.opensms.core.model.MessageAddress
 import app.opensms.core.model.MessageId
-import app.opensms.core.model.MessageStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -94,8 +93,17 @@ class MessageRepository
                 }
             }
 
+        /** @return the conversation of an MMS or of its notice, or `null` if it was deleted. */
+        suspend fun conversationOfMms(mmsId: Long): Long? =
+            withContext(Dispatchers.IO) {
+                resolver.read(Mms.CONTENT_URI, arrayOf(Mms.THREAD_ID), "${Mms._ID} = $mmsId", null).use { cursor ->
+                    cursor.rows { long(Mms.THREAD_ID) }.firstOrNull()
+                }
+            }
+
         /**
-         * The incoming SMS that the user has not read, except those that they have already seen in a notification.
+         * The incoming messages that the user has not read, except those that they have already seen in a
+         * notification.
          *
          * @return the last ones, the most recent first.
          */
@@ -104,8 +112,13 @@ class MessageRepository
             limit: Int,
         ): List<Message> =
             withContext(Dispatchers.IO) {
-                val pending = "${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX} AND ${Sms.READ} = 0 AND ${Sms.SEEN} = 0"
-                readSms("${Sms.THREAD_ID} = $conversationId AND $pending", limit)
+                // SMS and MMS use the same names for these columns.
+                val pending = "${Sms.THREAD_ID} = $conversationId AND ${Sms.READ} = 0 AND ${Sms.SEEN} = 0"
+                val sms = readSms("$pending AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}", limit)
+                val mms = "$pending AND ${Mms.MESSAGE_BOX} = ${Mms.MESSAGE_BOX_INBOX}"
+                (sms + resolver.readMms(mms, limit, System.currentTimeMillis()))
+                    .sortedByDescending { it.date }
+                    .take(limit)
             }
 
         suspend fun markRead(conversationId: Long) = mark(conversationId, Sms.READ, Sms.SEEN)
@@ -168,40 +181,9 @@ class MessageRepository
         private fun readMms(
             conversationId: Long,
             limit: Int,
-        ): List<Message> {
-            val columns = arrayOf(Mms._ID, Mms.DATE, Mms.MESSAGE_BOX)
-            // The store also has the delivery and read reports, which are not messages.
-            val selection =
-                "${Mms.THREAD_ID} = $conversationId AND ${Mms.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS} " +
-                    "AND ${Mms.MESSAGE_TYPE} IN ($MMS_SENT, $MMS_NOTIFICATION, $MMS_RECEIVED)"
-            val order = "${Mms.DATE} DESC, ${Mms._ID} DESC"
-            return resolver.read(Mms.CONTENT_URI, columns, selection, order).use { cursor ->
-                cursor
-                    .rows {
-                        Message(
-                            id = MessageId(MessageId.Type.MMS, long(Mms._ID)),
-                            text = null,
-                            // Unlike SMS, in seconds.
-                            date = long(Mms.DATE) * MILLIS,
-                            status =
-                                when (int(Mms.MESSAGE_BOX)) {
-                                    Mms.MESSAGE_BOX_INBOX -> null
-                                    Mms.MESSAGE_BOX_OUTBOX -> MessageStatus.SUBMITTED
-                                    Mms.MESSAGE_BOX_FAILED -> MessageStatus.FAILED
-                                    else -> MessageStatus.SENT
-                                },
-                        )
-                    }.take(limit)
-                    .toList()
-            }
-        }
+        ): List<Message> = resolver.readMms("${Mms.THREAD_ID} = $conversationId", limit, System.currentTimeMillis())
 
         private companion object {
-            /** Values of the MMS standard for `X-Mms-Message-Type`. */
-            const val MMS_SENT = 128
-            const val MMS_NOTIFICATION = 130
-            const val MMS_RECEIVED = 132
-
-            const val MILLIS = 1_000L
+            const val MILLIS = SECOND
         }
     }

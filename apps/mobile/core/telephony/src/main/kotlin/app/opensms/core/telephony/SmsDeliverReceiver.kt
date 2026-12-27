@@ -45,16 +45,18 @@ class SmsDeliverReceiver : BroadcastReceiver() {
 internal fun Intent.toIncomingSms(receivedAt: Long): IncomingSms? {
     val parts = Intents.getMessagesFromIntent(this)?.filterNotNull().orEmpty()
     val first = parts.firstOrNull() ?: return null
-    val subscriptionId =
-        getIntExtra(
-            SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
-            getIntExtra("subscription", SubscriptionManager.INVALID_SUBSCRIPTION_ID),
-        )
     return IncomingSms(
         sender = first.displayOriginatingAddress?.takeIf { it.isNotBlank() }?.let(::MessageAddress),
         text = parts.joinToString("") { it.displayMessageBody.orEmpty() },
         sentAt = first.timestampMillis,
         receivedAt = receivedAt,
-        subscriptionId = subscriptionId.takeIf(SubscriptionManager::isValidSubscriptionId),
+        subscriptionId = subscriptionId(),
     )
 }
+
+/** @return the Android identifier of the SIM that received the message of this intent, if Android says it. */
+internal fun Intent.subscriptionId(): Int? =
+    getIntExtra(
+        SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
+        getIntExtra("subscription", SubscriptionManager.INVALID_SUBSCRIPTION_ID),
+    ).takeIf(SubscriptionManager::isValidSubscriptionId)
