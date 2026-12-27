@@ -26,14 +26,19 @@ a REST API on the local network.
 - Requests to send through a Firebase project of each
   user, disabled by default.
 
-Out of scope for v1: MMS, writing to groups, number
+Approved for the versions after 1.0, in this order: number
 blocking, forwarding incoming SMS through webhooks,
-diagnostic file, relay or cloud server, multiple phones,
+diagnostic file, MMS and writing to groups. A version does
+not include MMS or groups until a maintainer has tested
+them on real phones.
+
+Out of scope: relay or cloud server, multiple phones,
 backup and restore.
 
 See docs/adr/0001-product-scope-v1.md, the ADR 0020 and
 0024 for the bulk and scheduled sending, the ADR 0027 for
-Firebase, and the ADR 0030 for what was removed.
+Firebase, the ADR 0030 for what v1.0 does not have, and
+the ADR 0033 for what comes after it.
 
 ## Project-Specific Requirements
 
